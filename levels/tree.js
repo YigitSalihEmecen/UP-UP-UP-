@@ -1,0 +1,424 @@
+import * as THREE from 'three';
+import { makeKit, toon, canvasTex, rng, GEO, FONT, flock, drift, dropper, tubeGeo, mergeGeos } from '../kit.js';
+import { play, gust, tweet, hoot } from '../audio.js';
+
+const C = {
+  bark: '#8B5E3C', barkDark: '#5E3B22', moss: '#9BC53D', leaf: ['#3BB273', '#2E9E5E', '#7FD36B', '#56C271'],
+  wood: '#C99A62', woodDark: '#9C6B3A', roof: '#E8453C', rope: '#E4C98F', grass: '#7FCB5A', hill: ['#9AD27A', '#B6A8E8', '#F2B07A'],
+};
+
+// deterministic wind: a gentle sway plus a gust every 18 s
+const GUST_EVERY = 18, GUST_AT = 12, GUST_LEN = 4.5;
+export const gustAt = t => { const p = ((t % GUST_EVERY) + GUST_EVERY) % GUST_EVERY - GUST_AT; return p > 0 && p < GUST_LEN ? Math.sin(Math.PI * p / GUST_LEN) ** 2 : 0; };
+
+export function build(scene) {
+  const k = makeKit(scene, { sky: '#FFD9A8' });
+  const { B, root } = k;
+  const rand = rng(11);
+  const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+  const barkTex = canvasTex(256, 256, (g, w, h) => {
+    g.fillStyle = '#9A6A44'; g.fillRect(0, 0, w, h);
+    const r = rng(3);
+    for (let i = 0; i < 46; i++) {
+      const x = r() * w, len = 40 + r() * 140, y = r() * h;
+      g.strokeStyle = r() < 0.7 ? '#6B4428' : '#B98457'; g.lineWidth = 3 + r() * 6;
+      g.beginPath(); g.moveTo(x, y); g.bezierCurveTo(x + 8, y + len * 0.3, x - 8, y + len * 0.6, x + 3, y + len); g.stroke();
+      if (y + len > h) { g.beginPath(); g.moveTo(x, y - h); g.lineTo(x + 3, y + len - h); g.stroke(); }
+    }
+  }, [1, 1]);
+  const barkMat = toon('#fff', { map: barkTex });
+  const parts = new Map(); // parent group -> geometries to merge
+  const addGeo = (geo, parent = root) => (parts.get(parent) ?? parts.set(parent, []).get(parent)).push(geo);
+
+  // ---- one continuous stem: the trunk flows into the left leader; axis pushed back so the front sits at z≈0.1 ----
+  const lerp = THREE.MathUtils.lerp, sm = (a, b, y) => THREE.MathUtils.smoothstep(y, a, b);
+  const R0 = y => y < 2 ? 2.8 - 0.3 * y : y < 10 ? 2.2 - 0.0375 * (y - 2) : 1.9 - 0.03 * (y - 10);
+  const LR = y => lerp(1.15, 0.32, (y - 20.5) / 17);
+  const LX = y => y < 29 ? lerp(-0.3, -2.4, (y - 20.5) / 8.5) : lerp(-2.4, -1.6, (y - 29) / 8.5);
+  const R = y => lerp(R0(y), LR(y), sm(16.5, 22, y));
+  const AX = y => lerp(0.45 * Math.sin(y * 0.16), LX(y), sm(18, 22.5, y));
+  const AZ = y => -R(y) + 0.1;
+  const trunkFront = (x, y) => AZ(y) + Math.sqrt(Math.max(0, R(y) ** 2 - (x - AX(y)) ** 2));
+  const leaderFront = trunkFront, LZ = AZ;
+  {
+    const ys = [-0.3, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 19.5, 21, 22.5, 24.5, 27, 29, 31, 33, 35, 37, 37.6];
+    addGeo(tubeGeo([...ys, 38.1].map(y => V(AX(y), y, AZ(y))), (t, c) => R(c.y) * (c.y > 37 ? lerp(1, 0.3, (c.y - 37) / 1.1) : 1), { seg: 32, noise: 0.05, rand, rings: 110 }));
+    for (let i = 0; i < ys.length - 1; i++)
+      k.solidCap(AX(ys[i]), ys[i], AX(ys[i + 1]), ys[i + 1], (R(ys[i]) + R(ys[i + 1])) / 2, (AZ(ys[i]) + AZ(ys[i + 1])) / 2);
+  }
+  // branches are sunk into their stem near the base (front flush with the bark) and run on straight inside it
+  const stems = []; // extra stems besides the main one: { p, r } samples
+  const stemFront = (x, y) => {
+    const dx = x - AX(y);
+    let f = Math.abs(dx) < R(y) ? AZ(y) + Math.sqrt(R(y) ** 2 - dx * dx) : null;
+    for (const s of stems) if (Math.abs(s.p.y - y) < 0.35 && Math.abs(x - s.p.x) < s.r) f = Math.max(f ?? -9, s.p.z + Math.sqrt(s.r ** 2 - (x - s.p.x) ** 2));
+    return f;
+  };
+  const deepIn = (P, r) => Math.abs(P.x - AX(P.y)) <= R(P.y) - r - 0.12 || stems.some(s => Math.abs(s.p.y - P.y) < 0.35 && Math.abs(P.x - s.p.x) <= s.r - r - 0.08);
+  // where the tube may start: as far back along the branch as stays inside the stem
+  const baseFor = (A, tan, r) => {
+    for (const L of [2.2, 1.6, 1.1, 0.6]) { const P = A.clone().addScaledVector(tan, -r * L); if (deepIn(P, r)) return sink(P, r * 1.4 + 0.12); }
+    return A.clone();
+  };
+  const sink = (P, r) => { const f = stemFront(P.x, P.y); if (f !== null) P.z = Math.min(P.z, f - r); return P; };
+  const knots = [];
+  const knot = (x, y, s = 1, onLeader = null) => {
+    const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02;
+    B.add('sph', x, y - 0.05, z, 0.34 * s, 0.24 * s, 0.22 * s, C.barkDark);
+    B.add('sph', x, y - 0.08, z + 0.05, 0.16 * s, 0.1 * s, 0.1 * s, '#3E2716');
+    knots.push(k.ledge(x - 0.13 * s, x + 0.13 * s, y + 0.04 * s, z + 0.08, 'wood'));
+  };
+  const fungus = (x, y, w = 0.5, color = '#F4E3C1', on = trunkFront) => {
+    const z = on(x, y);
+    B.add('cyl', x, y - 0.03, z + 0.05, w, 0.07, 0.46, color);
+    B.add('cyl', x, y - 0.09, z + 0.05, w * 0.85, 0.05, 0.4, '#D9A46A');
+    k.ledge(x - w * 0.4, x + w * 0.4, y + 0.01, z + 0.22, 'plastic');
+  };
+
+  // generic branch: curve a→c→b, holds along its top, optional sway (mover)
+  const branches = [];
+  function branch(a, c, b, r0, r1, o = {}) {
+    const mv = o.sway ? k.mover(a[0], a[1], t => o.sway * (0.35 * Math.sin(1.3 * t + a[0]) + 0.22 * Math.sin(2.9 * t + a[1]) + 1.6 * gustAt(t) * (1 + 0.3 * Math.sin(7 * t)))) : null;
+    const off = mv ? [mv.px, mv.py] : [0, 0];
+    const curve = new THREE.CatmullRomCurve3([sink(V(...a), r0 * (o.sink ?? 0.6)), V(...c), V(...b)]);
+    const base = baseFor(curve.getPoint(0), curve.getTangent(0), r0);
+    const L = curve.getLength(), tA = base.distanceTo(curve.getPoint(0)) / (base.distanceTo(curve.getPoint(0)) + L);
+    const pts = [base, ...curve.getPoints(6)].map(p => p.clone().sub(V(off[0], off[1], 0)));
+    const rad = t => { const u = Math.max(0, (t - tA) / (1 - tA)); return lerp(r0, r1, u) * (u > 0.88 ? lerp(1, 0.6, (u - 0.88) / 0.12) : 1); };
+    addGeo(tubeGeo(pts, rad, { seg: 12, noise: 0.1, rand, rings: 40 }), mv ? mv.group : root);
+    const n = Math.max(1, Math.round(curve.getLength() / 0.9));
+    for (let i = 0; i < n; i++) {
+      const t0 = i / n, t1 = (i + 1) / n;
+      const p0 = curve.getPoint(t0), p1 = curve.getPoint(t1);
+      const r = THREE.MathUtils.lerp(r0, r1, (t0 + t1) / 2);
+      const steep = Math.abs(p1.y - p0.y) > Math.abs(p1.x - p0.x) * 1.6;
+      const lift = steep ? 0 : r * 0.85;
+      const hz = (p0.z + p1.z) / 2 + r * (steep ? 1 : 0.55), hf = stemFront((p0.x + p1.x) / 2, (p0.y + p1.y) / 2 + lift);
+      if (!o.noHold && (hf === null || hz > hf - 0.05)) k.hold(p0.x, p0.y + lift, p1.x, p1.y + lift, (p0.z + p1.z) / 2 + r * (steep ? 1 : 0.55), o.mat ?? 'wood', { mover: mv, kind: o.kind });
+      if (!mv) k.solidCap(p0.x, p0.y, p1.x, p1.y, r, (p0.z + p1.z) / 2);
+    }
+    const br = { curve, mv, r0, r1, base };
+    branches.push(br);
+    return br;
+  }
+  // leaf puffs (static or riding a mover)
+  function leaves(x, y, z, s, mv = null) {
+    const b = mv ? mv.batch : B;
+    const col = C.leaf[Math.floor(rand() * C.leaf.length)];
+    b.add('ico', x, y, z, s * 1.2, s, s, col, [rand(), rand(), rand()]);
+    b.add('ico', x + s * 0.5, y - s * 0.2, z + 0.1, s * 0.8, s * 0.7, s * 0.7, C.leaf[(Math.floor(rand() * 4))], [rand(), rand(), 0]);
+  }
+  const tipLeaves = (br, n = 3, s = 0.7, z = -0.3) => {
+    for (let i = 0; i < n; i++) {
+      const p = br.curve.getPoint(0.55 + 0.45 * (i / Math.max(1, n - 1)));
+      leaves(p.x + (rand() - 0.5) * 0.6, p.y + 0.35 + rand() * 0.4, z - rand() * 0.6, s * (0.8 + rand() * 0.5), br.mv);
+    }
+  };
+
+  // =========================================================
+  // ROOTS (0–3)
+  // =========================================================
+  k.ledge(-16, 16, 0, 0.3, 'wood', { cp: 0 });
+  for (const [x2, y1, s] of [[-4.2, 0.9, -1], [-2.6, 1.6, -1], [2.8, 1.4, 1], [4.6, 0.8, 1], [1.4, 1.9, 1]]) {
+    const x1 = s * 0.9;
+    branch([x1, y1 + 0.9, -0.2], [(x1 + x2) / 2, y1 * 0.7 + 0.25, 0.35], [x2 + s * 1.4, -0.25, 0.45], 0.75, 0.2, { mat: 'wood', sink: 0.25 });
+  }
+  fungus(-0.55, 1.95, 0.55); fungus(0.7, 2.85, 0.45); fungus(-0.2, 3.7, 0.4, '#FFB3A1');
+  // moss + mushrooms on the ground
+  for (let i = 0; i < 14; i++) { const x = -6 + rand() * 12; B.add('sph', x, 0.02, 0.6 + rand() * 1.5, 0.6 + rand(), 0.12, 0.4, C.moss); }
+  for (const [x, z] of [[-3.1, 1.1], [2.3, 0.9], [3.6, 1.5]]) { B.add('cyl', x, 0.08, z, 0.06, 0.16, 0.06, '#FFFFFF'); B.add('sph', x, 0.18, z, 0.22, 0.12, 0.22, '#E8453C'); }
+
+  // =========================================================
+  // TRUNK (3–10): knots, ivy, nailed slats, an owl's hollow
+  // =========================================================
+  [[-0.35, 4.6], [0.5, 5.3], [-0.55, 6.05], [0.25, 6.8], [-0.2, 7.6], [0.6, 9.2], [-0.45, 9.85], [0.1, 10.5]].forEach(([x, y]) => knot(x, y));
+  // ivy: sloped vine with leaves, grabbable
+  {
+    const pts = [[-1.05, 2.2], [-0.7, 3.5], [-0.95, 4.9], [-0.55, 6.4], [-0.8, 7.8], [-0.4, 9.0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [x1, y1] = pts[i], [x2, y2] = pts[i + 1];
+      const z1 = trunkFront(x1, y1) + 0.05, z2 = trunkFront(x2, y2) + 0.05;
+      addGeo(tubeGeo([V(x1, y1, z1), V((x1 + x2) / 2 + 0.08, (y1 + y2) / 2, (z1 + z2) / 2 + 0.03), V(x2, y2, z2)], [0.05, 0.045], { seg: 6 }));
+      k.hold(x1, y1, x2, y2, (z1 + z2) / 2 + 0.05, 'plastic');
+      for (let j = 0; j < 4; j++) {
+        const t = rand(), x = x1 + (x2 - x1) * t + (rand() - 0.5) * 0.35, y = y1 + (y2 - y1) * t;
+        B.add('sph', x, y, trunkFront(x, y) + 0.07, 0.2, 0.15, 0.06, j % 2 ? '#2E9E5E' : '#3BB273', [0, 0, rand() * 3]);
+      }
+    }
+  }
+  // owl hollow
+  const owl = new THREE.Group();
+  {
+    const x = 0.55, y = 8.25, z = trunkFront(x, y);
+    B.add('sph', x, y, z - 0.05, 0.62, 0.8, 0.2, '#2A1A0E');
+    B.add('tor', x, y, z, 0.66, 0.86, 1.4, C.barkDark);
+    k.ledge(x - 0.24, x + 0.24, y - 0.36, z + 0.1, 'wood');
+    const body = k.mesh(GEO.sph, toon('#B08B62'), owl); body.scale.set(0.34, 0.4, 0.26);
+    const face = k.mesh(GEO.sph, toon('#F4E3C1'), owl); face.scale.set(0.28, 0.2, 0.1); face.position.set(0, 0.08, 0.1);
+    for (const s of [-1, 1]) {
+      const eye = k.mesh(GEO.sph, toon('#FFE14D'), owl); eye.scale.setScalar(0.1); eye.position.set(s * 0.07, 0.1, 0.15);
+      const pup = k.mesh(GEO.sph, toon('#121212'), owl); pup.scale.setScalar(0.05); pup.position.set(s * 0.07, 0.1, 0.19);
+      const ear = k.mesh(GEO.cone8, toon('#8A6A48'), owl); ear.scale.set(0.06, 0.12, 0.06); ear.position.set(s * 0.11, 0.25, 0.02); ear.rotation.z = -s * 0.3;
+    }
+    const lids = k.mesh(GEO.box, toon('#B08B62'), owl); lids.scale.set(0.3, 0.001, 0.05); lids.position.set(0, 0.14, 0.2);
+    owl.userData.lids = lids;
+    owl.position.set(x, y - 0.12, z - 0.05);
+    root.add(owl);
+    let lastHoot = -99;
+    k.anim((dt, t, rig) => {
+      const blink = (t % 4.3) < 0.15;
+      lids.scale.y = blink ? 0.12 : 0.001;
+      if (rig) {
+        owl.rotation.y += (THREE.MathUtils.clamp((rig.pos.x - x) * 0.4, -0.8, 0.8) - owl.rotation.y) * Math.min(1, dt * 4);
+        if (Math.hypot(rig.pos.x - x, rig.pos.y - y) < 2.4 && t - lastHoot > 12) { lastHoot = t; hoot(); }
+      }
+    });
+  }
+
+  // =========================================================
+  // TREEHOUSE (checkpoint) on the right, rope ladder down
+  // =========================================================
+  const TY = 11;
+  const plank = canvasTex(256, 128, (g, w, h) => {
+    g.fillStyle = C.wood; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#A97C48';
+    for (let y = 0; y < h; y += 32) { g.fillRect(0, y, w, 4); for (let i = 0; i < 3; i++) g.fillRect((y * 7 + i * 97) % w, y + 12, 30, 2); }
+    g.fillStyle = '#5E3B22'; for (let y = 16; y < h; y += 32) for (const x of [8, w - 12]) g.fillRect(x, y, 4, 4);
+  }, [2, 1.3]);
+  {
+    const x1 = 0.7, x2 = 5.1;
+    k.box(x1, x2, TY - 0.22, TY, -2.15, 0.55, C.woodDark);
+    for (let x = x1 + 0.1; x < x2; x += 0.3) k.box(x, x + 0.26, TY - 0.01, TY + 0.005, -2.05, 0.5, C.wood, { solid: false });
+    k.ledge(x1 + 0.05, x2 - 0.05, TY, 0.55, 'wood', { cp: 1 });
+    // knee braces from the deck's outer edge down into the trunk, with joists under the deck
+    const beam = (p, q, w, color) => {
+      const d = q.clone().sub(p), e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize()));
+      B.add('box', (p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, w, d.length(), w, color, [e.x, e.y, e.z]);
+    };
+    const sideX = (y, z) => AX(y) + Math.sqrt(Math.max(0, R(y) ** 2 - (z - AZ(y)) ** 2));
+    for (const [x, z] of [[4.75, -1.95], [4.75, -0.95], [3.7, 0.0]]) {
+      const yb = TY - 1.9, zb = Math.min(z, -0.25);
+      beam(V(x, TY - 0.2, z), V(sideX(yb, zb) - 0.2, yb, zb), 0.13, C.woodDark);
+      B.add('box', (x1 + x) / 2, TY - 0.28, z, x - x1, 0.12, 0.12, C.woodDark);
+    }
+    // railing (not solid: you can stand on the deck behind it)
+    k.box(x1, x2, TY + 0.92, TY + 1.0, 0.42, 0.52, C.wood, { solid: false });
+    for (let x = x1 + 0.05; x <= x2; x += 0.55) k.box(x - 0.04, x + 0.04, TY, TY + 0.92, 0.44, 0.5, C.woodDark, { solid: false });
+    k.ledge(x1 + 0.05, x2 - 0.05, TY + 1.0, 0.5, 'wood', { cp: 1 });
+    // the hut
+    const wall = k.mesh(GEO.box, toon('#fff', { map: plank }));
+    wall.scale.set(3.0, 2.5, 2.0); wall.position.set(3.0, TY + 1.25, -1.0);
+    k.solidBox(1.5, 4.5, TY, TY + 2.5, 0.02);
+    k.box(2.45, 3.25, TY + 1.15, TY + 1.95, 0, 0.03, '#2E47A3', { solid: false });
+    k.box(2.35, 3.35, TY + 1.95, TY + 2.05, 0, 0.1, C.woodDark, { solid: false });
+    k.box(2.3, 3.4, TY + 1.06, TY + 1.15, 0, 0.18, C.woodDark, { solid: false });
+    k.ledge(2.35, 3.35, TY + 1.15, 0.18, 'wood');
+    B.add('box', 2.85, TY + 1.55, 0.04, 0.03, 0.8, 0.01, '#FFFFFF', [0, 0, 0]);
+    k.box(1.7, 2.25, TY, TY + 1.8, 0, 0.03, '#E8453C', { solid: false });
+    B.add('sph', 2.15, TY + 0.9, 0.06, 0.05, 0.05, 0.05, '#FFE14D');
+    // roof: two slopes + eave you can grab
+    const roofM = toon(C.roof);
+    const pitch = Math.atan2(0.92, 1), RL = Math.hypot(1, 0.92) + 0.15, ridge = TY + 3.46;
+    for (const s of [-1, 1]) {
+      const m = k.mesh(GEO.box, roofM); m.scale.set(3.6, 0.08, RL);
+      m.position.set(3.0, ridge - RL / 2 * Math.sin(pitch), -1.0 + s * RL / 2 * Math.cos(pitch)); m.rotation.x = s * pitch;
+    }
+    B.add('box', 3.0, ridge + 0.03, -1.0, 3.7, 0.1, 0.16, '#B8322B');
+    const tri = new THREE.Shape(); tri.moveTo(-1.0, 0); tri.lineTo(1.0, 0); tri.lineTo(0, 0.92);
+    const gable = k.mesh(new THREE.ExtrudeGeometry(tri, { depth: 2.9, bevelEnabled: false }).rotateY(Math.PI / 2), toon('#fff', { map: plank }));
+    gable.position.set(1.55, TY + 2.5, -1.0);
+    k.box(1.15, 4.85, TY + 2.38, TY + 2.52, 0.1, 0.3, '#B8322B');
+    k.ledge(1.2, 4.8, TY + 2.52, 0.3, 'wood');
+    k.solidBox(1.15, 4.85, TY + 2.38, TY + 3.4, 0.3);
+    // flag + lantern
+    B.add('box', 4.6, TY + 3.7, -1.0, 0.04, 1.2, 0.04, C.woodDark);
+    const flag = k.mesh(GEO.box, toon('#3D5AFE')); flag.scale.set(0.55, 0.32, 0.02); flag.position.set(4.9, TY + 4.1, -1.0);
+    k.anim((dt, t) => { flag.rotation.y = Math.sin(t * 4) * 0.25 + gustAt(t) * 0.6; });
+    // rope ladder hanging off the deck
+    const lx = 4.3;
+    for (const dx of [-0.2, 0.2]) B.add('cyl', lx + dx, TY - 1.35, 0.5, 0.03, 2.7, 0.03, C.rope);
+    for (let y = TY - 2.6; y < TY - 0.2; y += 0.38) { B.add('cyl', lx, y, 0.5, 0.05, 0.44, 0.05, C.woodDark, [0, 0, Math.PI / 2]); k.ledge(lx - 0.18, lx + 0.18, y + 0.03, 0.52, 'wood'); }
+  }
+
+  // =========================================================
+  // LOWER BOUGHS (13.5–20)
+  // =========================================================
+  [[0.2, 12.2], [-0.4, 12.9], [0.35, 13.7], [0.55, 14.45], [-0.3, 15.2], [0.45, 16.0], [-0.5, 17.4], [0.2, 18.3], [-0.25, 19.3]].forEach(([x, y]) => knot(x, y));
+  const leftBough = branch([-0.4, 14.6, 0], [-3.6, 15.9, 0.15], [-7.6, 17.4, 0.1], 0.55, 0.18);
+  const rightBough = branch([0.5, 16.7, 0], [3.6, 17.9, 0.15], [7.2, 18.8, 0.1], 0.5, 0.16);
+  branch([0.3, 15.0, 0], [1.6, 15.5, 0.1], [2.8, 16.0, 0.05], 0.24, 0.1);
+  branch([-0.2, 18.6, 0], [-1.6, 19.4, 0.1], [-2.6, 20.4, 0.05], 0.22, 0.09);
+  tipLeaves(leftBough, 4, 0.9, -0.6); tipLeaves(rightBough, 4, 0.9, -0.6);
+  // rope swing hanging off the left bough
+  {
+    const sx = -4.2, sy = 16.05;
+    const mv = k.mover(sx, sy, t => 0.14 * Math.sin(t * 1.4) + 0.12 * gustAt(t));
+    mv.batch.add('cyl', sx - 0.25, sy - 1.6, 0.4, 0.03, 3.2, 0.03, C.rope);
+    mv.batch.add('cyl', sx + 0.25, sy - 1.6, 0.4, 0.03, 3.2, 0.03, C.rope);
+    mv.batch.add('box', sx, sy - 3.2, 0.4, 0.75, 0.06, 0.25, C.woodDark);
+    k.hold(sx - 0.25, sy - 3.0, sx - 0.25, sy - 0.3, 0.42, 'plastic', { mover: mv });
+    k.hold(sx + 0.25, sy - 3.0, sx + 0.25, sy - 0.3, 0.42, 'plastic', { mover: mv });
+    k.hold(sx - 0.3, sy - 3.17, sx + 0.3, sy - 3.17, 0.45, 'wood', { mover: mv });
+  }
+  // bird nest on the right bough
+  B.add('cyl', 4.6, 18.35, 0.15, 0.6, 0.22, 0.5, '#B3874F');
+  for (const dx of [-0.1, 0.06, 0.18]) B.add('sph', 4.55 + dx, 18.48, 0.15, 0.1, 0.12, 0.1, '#BFE3F2');
+
+  // =========================================================
+  // FORK (checkpoint) + MIDDLE (21–28)
+  // =========================================================
+  const rightLeader = branch([0.5, 20.3, -0.3], [2.9, 25.5, -0.2], [4.3, 31.0, -0.3], 0.85, 0.3, { noHold: true });
+  rightLeader.curve.getPoints(40).forEach((p, i) => stems.push({ p, r: lerp(0.85, 0.3, i / 40) }));
+  tipLeaves(rightLeader, 4, 1.0, -0.5);
+  // crotch where it splits: a long burl to stand on
+  B.add('sph', 0.1, 20.62, 0.0, 0.8, 0.2, 0.28, C.barkDark);
+  B.add('sph', 0.1, 20.6, 0.05, 0.5, 0.1, 0.14, '#3E2716');
+  k.ledge(-0.55, 0.75, 20.75, 0.22, 'wood', { cp: 2 });
+  [21.6, 22.4, 23.2, 24.0, 24.8, 25.6, 26.4, 27.3, 28.1].forEach((y, i) => knot(LX(y) + (i % 2 ? -0.28 : 0.3), y, 0.95, leaderFront));
+  [0.2, 0.32, 0.44, 0.56, 0.68].forEach((t, i) => {
+    const p = rightLeader.curve.getPoint(t), z = p.z + THREE.MathUtils.lerp(0.85, 0.3, t);
+    const x = p.x + (i % 2 ? -0.15 : 0.15);
+    B.add('sph', x, p.y - 0.05, z, 0.3, 0.22, 0.2, C.barkDark);
+    k.ledge(x - 0.12, x + 0.12, p.y, z + 0.06, 'wood');
+  });
+  fungus(-0.95, 25.15, 0.4, '#F4E3C1', leaderFront);
+  const midL = branch([-1.2, 23.4, 0], [-3.2, 24.0, 0.1], [-5.6, 25.3, 0.0], 0.3, 0.12);
+  const midR = branch([2.3, 24.4, 0], [3.9, 24.6, 0.1], [5.8, 25.6, 0.0], 0.26, 0.1);
+  tipLeaves(midL, 3, 0.8, -0.5); tipLeaves(midR, 3, 0.8, -0.5);
+  // birdhouse nailed to the leader
+  {
+    const x = -1.25, y = 26.9, z = leaderFront(x, y);
+    k.box(x - 0.25, x + 0.25, y - 0.35, y + 0.15, z - 0.1, z + 0.28, '#7FD1FF');
+    for (const s of [-1, 1]) B.add('box', x + s * 0.17, y + 0.27, z + 0.09, 0.42, 0.05, 0.48, C.roof, [0, 0, -s * 0.75]);
+    B.add('cyl', x, y - 0.1, z + 0.285, 0.12, 0.01, 0.12, '#1C1C1C', [Math.PI / 2, 0, 0]);
+    B.add('cyl', x, y - 0.27, z + 0.33, 0.02, 0.1, 0.02, C.woodDark, [Math.PI / 2, 0, 0]);
+    k.ledge(x - 0.2, x + 0.2, y + 0.44, z + 0.15, 'wood');
+  }
+  // squirrel scurrying along the right bough
+  {
+    const sq = new THREE.Group();
+    const body = k.mesh(GEO.sph, toon('#C8743A'), sq); body.scale.set(0.24, 0.16, 0.14);
+    const head = k.mesh(GEO.sph, toon('#C8743A'), sq); head.scale.setScalar(0.12); head.position.set(0.13, 0.07, 0);
+    const tail = k.mesh(GEO.sph, toon('#E0904F'), sq); tail.scale.set(0.12, 0.26, 0.1); tail.position.set(-0.14, 0.14, 0); tail.rotation.z = 0.5;
+    root.add(sq);
+    k.anim((dt, t) => {
+      const ph = (t * 0.12) % 2, u = ph < 1 ? ph : 2 - ph;
+      const e = u < 0.1 ? 0 : u > 0.9 ? 1 : (u - 0.1) / 0.8;
+      const p = rightBough.curve.getPoint(0.15 + e * 0.7);
+      sq.position.set(p.x, p.y + 0.48 + Math.abs(Math.sin(t * 18)) * 0.04, p.z + 0.2);
+      sq.scale.x = ph < 1 ? 1 : -1;
+      tail.rotation.z = 0.5 + Math.sin(t * 9) * 0.2;
+    });
+  }
+
+  // =========================================================
+  // CANOPY (28–34): thinner branches sway in the wind; a dead one snaps
+  // =========================================================
+  [29.2, 30.0, 30.9, 31.8, 32.7, 33.6, 34.5, 35.4, 36.3].forEach((y, i) => knot(LX(y) + (i % 2 ? -0.22 : 0.24), y, 0.8, leaderFront));
+  const sway = [
+    branch([-2.2, 28.6, 0], [-4.2, 29.5, 0.1], [-6.6, 30.6, 0.0], 0.24, 0.08, { sway: 0.05 }),
+    branch([-1.8, 30.4, 0], [-0.2, 31.0, 0.1], [1.9, 32.0, 0.0], 0.22, 0.08, { sway: 0.045 }),
+    branch([3.6, 28.8, 0], [5.0, 29.8, 0.1], [6.8, 30.6, 0.0], 0.2, 0.07, { sway: 0.06 }),
+    branch([-1.9, 33.0, 0], [-3.4, 33.9, 0.1], [-5.0, 35.0, 0.0], 0.18, 0.07, { sway: 0.05 }),
+    branch([-1.6, 34.8, 0], [-0.4, 35.6, 0.1], [0.8, 36.6, 0.0], 0.16, 0.06, { sway: 0.05 }),
+  ];
+  sway.forEach(b => tipLeaves(b, 4, 0.75, -0.4));
+  // dead branch: grey, cracked, crumbles once touched
+  {
+    const x1 = -2.05, y1 = 31.4, x2 = -3.6, y2 = 31.75;
+    const A = sink(V(x1, y1, 0.05), 0.15), stub = baseFor(A, V(x2 - x1, y2 - y1, 0).normalize(), 0.14);
+    const g = new THREE.Mesh(tubeGeo([stub, A, V((x1 + x2) / 2, y1 + 0.15, 0.1), V(x2, y2, 0.1)], t => lerp(0.14, 0.05, t), { seg: 8 }), toon('#9A9187'));
+    g.castShadow = true;
+    const h = k.hold(x1, y1 + 0.12, x2, y2 + 0.06, 0.18, 'wood', { kind: 'loose' });
+    const grp = new THREE.Group(); grp.add(g); root.add(grp);
+    k.looseMesh(h, grp);
+  }
+  // big canopy puffs behind and around (not in front of the route)
+  const cr = rng(31);
+  for (let i = 0; i < 70; i++) {
+    const a = cr() * Math.PI * 2, d = Math.sqrt(cr());
+    const x = -0.8 + Math.cos(a) * d * 8.5, y = 31 + Math.sin(a) * d * 6.5;
+    leaves(x, y, -1.6 - cr() * 3, 1.2 + cr() * 1.4);
+  }
+  for (let i = 0; i < 18; i++) leaves(-8 + cr() * 16, 17 + cr() * 10, -2.5 - cr() * 2, 1.4 + cr());
+
+  // =========================================================
+  // CROWN (34–38): the summit flag
+  // =========================================================
+  const topY = 37.6;
+  B.add('cyl', LX(topY), topY + 0.55, LZ(topY) + 0.3, 0.05, 1.1, 0.05, C.woodDark);
+  const pennant = k.mesh(GEO.box, toon('#FFE14D'));
+  pennant.scale.set(0.6, 0.36, 0.02); pennant.position.set(LX(topY) + 0.32, topY + 0.92, LZ(topY) + 0.3);
+  k.anim((dt, t) => { pennant.rotation.y = Math.sin(t * 5) * 0.3 + gustAt(t) * 0.5; });
+  B.add('box', LX(topY), topY + 0.12, LZ(topY) + 0.32, 0.9, 0.08, 0.08, C.woodDark);
+  const finish = k.ledge(LX(topY) - 0.42, LX(topY) + 0.42, topY + 0.16, LZ(topY) + 0.38, 'wood', { kind: 'finish' });
+  for (let i = 0; i < 8; i++) leaves(LX(topY) + (cr() - 0.5) * 3, topY - 1 + cr() * 1.5, -0.8 - cr(), 0.7 + cr() * 0.5);
+
+  // ---- merge the bark tubes per parent: one draw call each ----
+  for (const m of k.movers) m.batch.build();
+  for (const [parent, geos] of parts) {
+    const m = new THREE.Mesh(mergeGeos(geos), barkMat);
+    m.castShadow = m.receiveShadow = true;
+    parent.add(m);
+  }
+
+  // =========================================================
+  // SURROUNDINGS: meadow, hills, far trees, sun, clouds
+  // =========================================================
+  k.box(-80, 80, -0.6, 0, -40, 30, C.grass, { solid: false });
+  for (let i = 0; i < 70; i++) { const x = -20 + rand() * 40, z = 0.5 + rand() * 6; B.add('cone8', x, 0.15, z, 0.08, 0.3 + rand() * 0.2, 0.08, '#5FB548', [0, 0, (rand() - 0.5) * 0.5]); }
+  for (let i = 0; i < 24; i++) { const x = -18 + rand() * 36, z = 0.8 + rand() * 5; B.add('sph', x, 0.12, z, 0.14, 0.14, 0.14, ['#FFFFFF', '#FFE14D', '#FF8FB1', '#C7B8FF'][i % 4]); }
+  const hr = rng(5);
+  for (let i = 0; i < 9; i++) { const s = 18 + hr() * 22; B.add('sph', -90 + i * 22 + hr() * 8, -s * 0.55, -55 - hr() * 20, s * 1.6, s, s, C.hill[i % 3]); }
+  for (let i = 0; i < 26; i++) {
+    const x = (i % 2 ? 1 : -1) * (14 + hr() * 40), z = -14 - hr() * 26, h = 4 + hr() * 6;
+    B.add('cyl', x, h * 0.3, z, 0.35, h * 0.6, 0.35, C.barkDark);
+    B.add('ico', x, h * 0.75, z, h * 0.55, h * 0.6, h * 0.55, C.leaf[i % 4], [hr(), hr(), 0]);
+  }
+  B.build();
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(7, 40), new THREE.MeshBasicMaterial({ color: '#FFF1C9' }));
+  sun.position.set(-30, 46, -90); root.add(sun);
+  const clouds = [];
+  for (let i = 0; i < 8; i++) {
+    const g = new THREE.Group();
+    for (let j = 0; j < 4; j++) { const s = new THREE.Mesh(GEO.sph, toon('#FFF6EA')); const r = 1.4 + hr() * 1.4; s.scale.set(r * 1.5, r, r); s.position.set(j * 1.8 - 3, hr() * 0.6, 0); g.add(s); }
+    g.position.set(-50 + hr() * 100, 12 + hr() * 34, -34 - hr() * 10);
+    clouds.push(g); root.add(g);
+  }
+  k.anim(dt => { for (const c of clouds) { c.position.x += dt * 0.5; if (c.position.x > 60) c.position.x = -60; } });
+
+  // ---- life & events ----
+  flock(k, [[-5.5, 16.9, 0.15], [-6.4, 17.2, 0.12], [5.2, 18.6, 0.12], [-3.8, 24.4, 0.1], [4.6, 25.2, 0.1], [-4.8, 29.9, 0.1]], { color: '#FF8A5B', wing: '#C2563A', size: 0.7 });
+  drift(k, { count: 60, colors: ['#7FD36B', '#F2B84B', '#E8763A', '#3BB273'], area: [-9, 9, 0, 38], size: 0.14, fall: 0.5, wind: gustAt });
+  let nextTweet = 3;
+  k.anim((dt, t, rig) => { if (rig && t > nextTweet) { nextTweet = t + 2 + Math.random() * 5; if (rig.pos.y > 12) tweet(0.04); } });
+  let lastGust = 0;
+  k.tickers.push((dt, host) => {
+    const g = gustAt(k.time);
+    if (host && g > 0.05 && lastGust <= 0.05) k.emit({ type: 'gust', say: 'GUST!' });
+    lastGust = g;
+    for (const h of k.holds) if (h.mover) h.strain = 0.35 * g;
+  });
+  k.onEvent.gust = () => gust(GUST_LEN, 0.3);
+  dropper(k, {
+    every: 20,
+    spots: () => [[-3.6, 16.2], [3.5, 18.3], [-3.0, 24.2], [3.8, 24.8], [-4.4, 29.7], [0.4, 31.3], [-3.2, 34.1], [-0.6, 36.0], [-1.9, 20.6]],
+    make: () => { const g = new THREE.Group(); const c = k.mesh(GEO.ico, toon('#8B5A2B'), g); c.scale.set(0.16, 0.24, 0.16); const cap = k.mesh(GEO.sph, toon('#5E3B22'), g); cap.scale.set(0.14, 0.08, 0.14); cap.position.y = 0.11; return g; },
+    sound: ['whoosh', 1.8],
+  });
+
+  return Object.assign(k, {
+    name: 'TREE', branches,
+    checkpoints: [
+      { name: 'ROOTS', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
+      { name: 'TREEHOUSE', y: TY, grips: [[2.0, TY + 1.0], [2.6, TY + 1.0], [2.5, TY], [2.1, TY]] },
+      { name: 'THE FORK', y: 20.75, grips: [[-0.3, 21.6], [0.35, 21.3], [0.4, 20.75], [-0.2, 20.75]] },
+    ],
+    sections: [
+      { name: 'ROOTS', y: 0 }, { name: 'TRUNK', y: 3.5 }, { name: 'TREEHOUSE', y: TY }, { name: 'BOUGHS', y: 13.8 },
+      { name: 'THE FORK', y: 20.5 }, { name: 'CANOPY', y: 28 }, { name: 'CROWN', y: 34.5 },
+    ],
+    finish, top: topY + 1, bounds: [-8, 8],
+  });
+}
