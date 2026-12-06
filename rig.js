@@ -343,8 +343,7 @@ export class Climber {
     bag.position.set(0.05, -0.2, 0.15);
     const bagRim = mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 16), '#FFFFFF');
     bagRim.rotation.x = Math.PI / 2; bagRim.position.set(0.05, -0.135, 0.15);
-    const plate = mesh(new THREE.BoxGeometry(0.2, 0.12, 0.02), ink);
-    plate.position.set(0, 0.17, 0.13);
+    this.buildPack(torso, mesh, ink);
     mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), skin).position.y = 0.36;
     const head = this.head = new THREE.Group();
     head.position.y = 0.5;
@@ -376,15 +375,50 @@ export class Climber {
         const thumb = mesh(new THREE.CapsuleGeometry(0.022, 0.04, 4, 8), '#FFFFFF', l.hand);
         thumb.position.set(-l.side * 0.055, 0.04, 0.02); thumb.rotation.z = l.side * 0.7;
         mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.035, 12), l.color, l.hand).position.y = -0.005;
-      } else {
-        const shoe = mesh(new THREE.BoxGeometry(0.11, 0.08, 0.24), '#FFFFFF', l.hand);
-        shoe.position.set(0, -0.03, -0.06);
-        const toe = mesh(new THREE.SphereGeometry(0.056, 10, 8), '#FFFFFF', l.hand);
-        toe.scale.set(1, 0.72, 1); toe.position.set(0, -0.03, -0.18);
-        const sole = mesh(new THREE.BoxGeometry(0.115, 0.03, 0.27), l.color, l.hand);
-        sole.position.set(0, -0.075, -0.07);
-      }
+      } else this.buildShoe(l, mesh, darker);
     }
+  }
+
+  // a small rounded climbing pack, worn high between the shoulder blades
+  buildPack(torso, mesh, ink) {
+    const main = '#F5B83D', deep = '#D98E1F', pack = new THREE.Group();
+    pack.position.set(0, 0.1, 0.2);
+    torso.add(pack);
+    const body = mesh(new THREE.CapsuleGeometry(0.12, 0.12, 8, 20), main, pack);
+    body.scale.set(1.05, 1, 0.62);
+    const lid = mesh(new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), deep, pack);
+    lid.scale.set(1.12, 0.55, 0.68); lid.position.y = 0.125;
+    const pocket = mesh(new THREE.CapsuleGeometry(0.07, 0.05, 6, 16), deep, pack);
+    pocket.scale.set(1.2, 1, 0.42); pocket.position.set(0, -0.065, 0.07);
+    for (const s of [-1, 1]) {
+      const strap = mesh(new THREE.BoxGeometry(0.022, 0.12, 0.012), ink, pack);
+      strap.position.set(s * 0.07, 0.1, 0.062);
+      // shoulder straps: over the top of each shoulder and down the chest
+      const sh = mesh(new THREE.TorusGeometry(0.135, 0.017, 6, 18, Math.PI), ink);
+      sh.rotation.y = Math.PI / 2; sh.position.set(s * 0.095, 0.215, 0.0);
+    }
+    const loop = mesh(new THREE.TorusGeometry(0.03, 0.009, 6, 12, Math.PI), ink, pack);
+    loop.position.set(0, 0.19, 0);
+  }
+
+  // climbing shoe: white upper, black rubber sole/toe/heel, velcro strap and heel tab in the limb's colour; toes point at the wall
+  buildShoe(l, mesh, darker) {
+    const rubber = '#2A2A2A', shoe = new THREE.Group();
+    shoe.rotation.y = -l.side * 0.25;
+    l.hand.add(shoe);
+    const upper = mesh(new THREE.CapsuleGeometry(0.055, 0.16, 6, 14), '#FFFFFF', shoe);
+    upper.rotation.x = Math.PI / 2; upper.scale.set(1, 1, 0.78); upper.position.set(0, -0.035, -0.07);
+    const sole = mesh(new THREE.CapsuleGeometry(0.058, 0.17, 6, 14), rubber, shoe);
+    sole.rotation.x = Math.PI / 2; sole.scale.set(1.04, 1.02, 0.36); sole.position.set(0, -0.067, -0.075);
+    const toe = mesh(new THREE.SphereGeometry(0.06, 14, 10), rubber, shoe);
+    toe.scale.set(1, 0.62, 0.9); toe.position.set(0, -0.052, -0.165);
+    const heel = mesh(new THREE.SphereGeometry(0.058, 14, 10), rubber, shoe);
+    heel.scale.set(0.98, 0.78, 0.72); heel.position.set(0, -0.042, 0.028);
+    const strap = mesh(new THREE.TorusGeometry(0.057, 0.015, 6, 16, Math.PI), l.color, shoe);
+    strap.position.set(0, -0.035, -0.055);
+    const tab = mesh(new THREE.BoxGeometry(0.03, 0.05, 0.014), l.color, shoe);
+    tab.position.set(0, 0.0, 0.07);
+    mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.045, 14), '#' + darker.getHexString(), shoe).position.set(0, 0.0, 0.005);
   }
 
   render(dt, level, selected, t) {
