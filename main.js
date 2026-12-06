@@ -381,8 +381,8 @@ function input(from, m) {
     rig.aim(i, m.x, m.y);
     const c = rig.drop(i, level);
     if (!c) play('whoosh', { vol: 0.15, rate: 1.6 });
-    else if (S.role === 'host') dispatch({ type: 'turn', turn: (S.turn + 1) % 4 });
-    else if (S.auto) S.sel = (S.sel + 1) % 4;
+    if (S.role === 'host') dispatch({ type: 'turn', turn: (S.turn + 1) % 4 });
+    else if (c && S.auto) S.sel = (S.sel + 1) % 4;
   }
 }
 
