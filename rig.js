@@ -154,9 +154,9 @@ export class Climber {
     let armGrips = 0;
     for (const l of this.limbs) if (l.arm && l.grip) armGrips++;
     const footGrips = grips - armGrips;
-    // lock-off: reaching up with one hand makes the gripping hands pull you higher
+    // lock-off: reaching up with one hand makes the gripping hands pull you higher, but only a little without a foot to push from
     const reaching = this.limbs.find(l => l.arm && l.dragging && l.target.y > this.rootOf(l).y + 0.05);
-    const lock = !!reaching && armGrips > 0;
+    const lock = reaching && armGrips > 0 ? (footGrips ? 1 : 0.4) : 0;
 
     for (const l of this.limbs) {
       this.rootOf(l, r);
@@ -166,10 +166,10 @@ export class Climber {
         const [gx, gy] = this.gripTarget(l);
         // each grip wants the root straight below it (hang) or above it (stand / press)
         const wPush = l.arm ? smooth(-0.2, 0.2, r.y - gy) : 1;
-        const pull = l.arm && lock ? 0.06 : l.p.pull;
+        const pull = l.arm ? THREE.MathUtils.lerp(l.p.pull, 0.06, lock) : l.p.pull;
         const ty = gy + (wPush * l.p.push - (1 - wPush) * pull);
         f.set((gx - r.x) * l.p.k * 0.45, Math.max(0, ty - r.y) * l.p.k); // muscles lift, never drag down
-        const cap = l.arm && lock ? l.p.lock : l.p.cap;
+        const cap = l.arm ? THREE.MathUtils.lerp(l.p.cap, l.p.lock, lock) : l.p.cap;
         if (f.length() > cap) f.setLength(cap);
         f.addScaledVector(vr, -2.2);
         F.add(f);
@@ -178,7 +178,7 @@ export class Climber {
         d.set(l.target.x - r.x, l.target.y - r.y);
         const over = d.length() - l.p.max;
         if (over > 0) {
-          d.setLength(Math.min(over * 12, lock ? 8 : 5));
+          d.setLength(Math.min(over * 12, 5 + 3 * lock));
           F.add(d);
           torque += cross(off.x, off.y, d.x, d.y);
         }
@@ -417,7 +417,12 @@ export class Climber {
       dir.subVectors(C, A);
       if (dir.length() > l.p.a + l.p.b) C.copy(A).addScaledVector(dir.normalize(), l.p.a + l.p.b);
       // pick the bend direction that keeps elbow/knee out of the scenery
-      const poles = l.arm ? [[l.side * 0.7, -0.5, 0.45], [l.side * 0.3, -0.3, 1]] : [[l.side * 0.8, 0.15, -0.1], [l.side * 0.6, 0.1, 0.8]];
+      // knees bend out to the side (frog), never back toward the camera
+      // a crossing foot turns the knee forward instead, so the thigh doesn't swing out and back across
+      const crossing = !l.arm && ((C.x - A.x) * Math.cos(this.ang) + (C.y - A.y) * Math.sin(this.ang)) * l.side < -0.05;
+      const poles = l.arm ? [[l.side * 0.7, -0.5, 0.45], [l.side * 0.3, -0.3, 1]]
+        : crossing ? [[l.side * 0.25, 0.2, -0.6], [l.side * 0.45, 0.35, 0], [l.side * 0.6, -0.4, 0.04]]
+        : [[l.side * 0.8, 0.2, -0.1], [l.side * 0.8, 0.3, 0.06], [l.side * 0.6, -0.4, 0.04]];
       let bestPen = 1e9;
       for (const pv of poles) {
         solveIK(A, C, l.p.a, l.p.b, pv, J);
