@@ -177,6 +177,13 @@ export function build(scene) {
     B.add('cone8', 0, 7.95, 0.35, 0.4, 0.7, 0.4, C.stone);
     B.add('sph', 0, 8.4, 0.35, 0.22, 0.22, 0.22, C.stoneDark);
     k.ledge(-0.12, 0.12, 8.5, 0.46, 'stone');
+    // a pair of carved corbels flanking the finial, a step up toward the string course
+    for (const s of [-1, 1]) {
+      const x = s * 0.75;
+      box(x - 0.13, x + 0.13, 9.04, 9.2, 0, 0.3, C.stoneDark);
+      B.add('sph', x, 9.04, 0.15, 0.12, 0.09, 0.14, C.stoneShade);
+      ledge(x - 0.11, x + 0.11, 9.2, 0.3);
+    }
     k.solidBox(-3.3, 3.3, 5.0, 7.7, 0.35);
     // tympanum relief: a carved sun
     const tym = canvasTex(256, 128, (g, w, h) => { g.fillStyle = '#DCCFBB'; g.fillRect(0, 0, w, h); g.strokeStyle = '#B3A48F'; g.lineWidth = 6; g.beginPath(); g.arc(w / 2, h, 70, Math.PI, 0); g.stroke(); for (let i = 0; i < 9; i++) { const a = Math.PI + i * Math.PI / 8; g.beginPath(); g.moveTo(w / 2 + Math.cos(a) * 80, h + Math.sin(a) * 80); g.lineTo(w / 2 + Math.cos(a) * 118, h + Math.sin(a) * 118); g.stroke(); } });
