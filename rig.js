@@ -154,9 +154,9 @@ export class Climber {
     let armGrips = 0;
     for (const l of this.limbs) if (l.arm && l.grip) armGrips++;
     const footGrips = grips - armGrips;
-    // lock-off: reaching up with one hand makes the gripping hands pull you higher, but only a little without a foot to push from
+    // lock-off: reaching up with one hand makes the gripping hands pull you higher
     const reaching = this.limbs.find(l => l.arm && l.dragging && l.target.y > this.rootOf(l).y + 0.05);
-    const lock = reaching && armGrips > 0 ? (footGrips ? 1 : 0.4) : 0;
+    const lock = reaching && armGrips > 0 ? 1 : 0;
 
     for (const l of this.limbs) {
       this.rootOf(l, r);
