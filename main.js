@@ -144,7 +144,7 @@ const bars = rig.limbs.map(l => {
 const S = {
   mode: 'title', levelKey: null, sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
   hitstop: 0, shake: 0, fallFrom: null, falling: false, respawnAt: 0, section: -1, lastCand: null, won: false,
-  role: 'solo', me: 'host', players: [], owner: [null, null, null, null], turn: 0,
+  role: 'solo', me: 'host', players: [], owner: [null, null, null, null], turn: 0, names: {},
 };
 const cursor = new THREE.Vector2(0, 1.5);
 const focus = new THREE.Vector3(0, 1.5, 0);
@@ -265,7 +265,34 @@ function sticker(text, color = '#FFE14D', big = false) {
   $('#stickers').append(el);
   setTimeout(() => el.remove(), big ? 2200 : 1300);
 }
-const playerName = id => id === S.me ? 'YOU' : 'P' + (S.players.indexOf(id) + 1);
+const cleanName = n => String(n ?? '').replace(/[^\p{L}\p{N} ._!?'-]/gu, '').replace(/\s+/g, ' ').trim().slice(0, 12).toUpperCase();
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const playerName = id => S.names[id] || 'P' + (S.players.indexOf(id) + 1);
+const nick = $('#nick');
+nick.value = cleanName(localStorage.getItem('nick'));
+const myName = () => cleanName(nick.value);
+nick.oninput = () => {
+  localStorage.setItem('nick', myName());
+  if (S.role === 'host') { S.names[S.me] = myName(); lobbyUpdate(); }
+  else if (S.role === 'client' && link) link.send({ t: 'name', name: myName() });
+};
+nick.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { nick.blur(); if (S.role === 'client' && !link) $('#join').click(); } };
+
+// each limb carries its player's name just outside the hand or foot
+const tags = LIMBS.map(l => { const el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--c', l.color); $('#tags').append(el); return el; });
+const tv = new THREE.Vector3();
+function updateTags() {
+  if (S.role === 'solo') return;
+  rig.limbs.forEach((l, i) => {
+    const el = tags[i], name = playerName(S.owner[i]);
+    if (el.textContent !== name) el.textContent = name;
+    el.classList.toggle('turn', i === S.turn);
+    tv.copy(l.hand.position).project(camera);
+    const x = (tv.x + 1) / 2 * innerWidth, y = (1 - tv.y) / 2 * innerHeight;
+    const side = l.side;
+    el.style.transform = `translate(${x + side * 22}px, ${y + (l.arm ? -6 : 6)}px) translate(${side > 0 ? 0 : -100}%, -50%)`;
+  });
+}
 function updateHud() {
   pad.querySelectorAll('.limb').forEach((b, i) => {
     const l = rig.limbs[i];
@@ -410,13 +437,14 @@ let clockOff = null, lastSnapAt = 0, lastSent = 0;
 
 function lobbyUpdate() {
   S.owner = LIMBS.map((_, i) => S.players[i % S.players.length]);
-  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, level: S.levelKey });
+  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, names: S.names, level: S.levelKey });
   renderLobby();
 }
 function renderLobby() {
-  $('#players').innerHTML = S.players.map((p, n) => `<li>${playerName(p)}${n === 0 ? ' · HOST' : ''}<small>${
+  $('#players').innerHTML = S.players.map((p, n) => `<li><span>${esc(playerName(p))}<em>${[n === 0 && 'HOST', p === S.me && 'YOU'].filter(Boolean).join(' · ')}</em></span><small>${
     LIMBS.map((l, i) => S.owner[i] === p ? `<i style="--c:${l.color}" title="${l.name}"></i>` : '').join('')}</small></li>`).join('');
   $('#start').style.display = S.role === 'host' ? '' : 'none';
+  $('#join').style.display = S.role === 'client' && !link ? '' : 'none';
   $('#linkRow').style.display = S.role === 'host' ? '' : 'none';
   $('#lobbyTitle').textContent = `${S.role === 'host' ? 'YOUR ROOM' : 'ROOM'} · ${LEVELS[S.levelKey]?.name ?? ''}`;
 }
@@ -425,7 +453,7 @@ $('#friends').onclick = async () => {
   initAudio().catch(() => {});
   setMode('lobby');
   $('#lobbyMsg').textContent = 'OPENING ROOM…';
-  S.role = 'host'; S.me = 'host'; S.players = ['host'];
+  S.role = 'host'; S.me = 'host'; S.players = ['host']; S.names = { host: myName() };
   document.body.dataset.net = '1';
   lobbyUpdate();
   try {
@@ -433,7 +461,6 @@ $('#friends').onclick = async () => {
       onJoin: id => {
         S.players.push(id);
         play('click', { vol: 0.5, rate: 1.2 });
-        sticker(`P${S.players.length} JOINED`, '#B8F28C');
         link.send(id, { t: 'welcome', id });
         lobbyUpdate();
         if (S.mode === 'play' || S.mode === 'win') link.send(id, { t: 'start', level: S.levelKey });
@@ -441,12 +468,20 @@ $('#friends').onclick = async () => {
       onLeave: id => {
         sticker(`${playerName(id)} LEFT`, '#FF4D6D');
         S.players = S.players.filter(p => p !== id);
+        delete S.names[id];
         lobbyUpdate();
         for (const l of rig.limbs) if (l.dragging) rig.drop(l.i, level);
       },
-      onMsg: (id, m) => input(id, m),
+      onMsg: (id, m) => {
+        if (m.t !== 'name') return input(id, m);
+        const first = !(id in S.names);
+        S.names[id] = cleanName(m.name);
+        if (first) sticker(`${playerName(id)} JOINED`, '#B8F28C');
+        lobbyUpdate();
+      },
     });
     S.players[0] = S.me = link.id;
+    S.names = { [link.id]: myName() };
     $('#link').value = `${location.origin}${location.pathname}?room=${link.id}`;
     $('#lobbyMsg').textContent = /^(localhost|127\.)/.test(location.hostname) ? 'FRIENDS NEED THE GAME HOSTED, NOT ON LOCALHOST' : 'SEND THE LINK · START WHEN READY';
     lobbyUpdate();
@@ -462,7 +497,7 @@ function leave(msg) {
   const l = link;
   link = null;
   l?.close();
-  S.role = 'solo'; S.players = []; S.won = false; S.dragging = false;
+  S.role = 'solo'; S.players = []; S.names = {}; S.won = false; S.dragging = false;
   for (const q of rig.limbs) q.local = false;
   delete document.body.dataset.net;
   history.replaceState(null, '', location.pathname);
@@ -470,11 +505,18 @@ function leave(msg) {
   if (msg) sticker(msg, '#FF4D6D', true);
 }
 
-async function joinRoom(room) {
+function joinRoom(room) {
   setMode('lobby');
   S.role = 'client';
   document.body.dataset.net = '1';
   renderLobby();
+  $('#lobbyMsg').textContent = 'PICK A NICKNAME, THEN JOIN';
+  $('#join').onclick = () => connect(room);
+  nick.focus();
+}
+async function connect(room) {
+  initAudio().catch(() => {});
+  $('#join').style.display = 'none';
   $('#lobbyMsg').textContent = 'CONNECTING…';
   try {
     link = await net.join(room, {
@@ -483,7 +525,7 @@ async function joinRoom(room) {
         if (m.t === 'ev') return level && react(m.e);
         if (m.t === 'welcome') S.me = m.id;
         if (m.t === 'lobby') {
-          Object.assign(S, { players: m.players, owner: m.owner });
+          Object.assign(S, { players: m.players, owner: m.owner, names: m.names ?? {} });
           if (S.mode !== 'play') pickLevel(m.level);
           renderLobby();
           $('#lobbyMsg').textContent = 'WAITING FOR THE HOST TO START';
@@ -492,8 +534,10 @@ async function joinRoom(room) {
       },
       onClose: () => link && leave('HOST LEFT'),
     });
+    link.send({ t: 'name', name: myName() });
   } catch (err) {
     $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + err.message;
+    $('#join').style.display = '';
   }
 }
 async function clientStart(key) {
@@ -675,7 +719,7 @@ function tick() {
     if (b.low && st >= 0.999) { b.low = false; pop(b.g.position.x, b.g.position.y, b.g.position.z, q.color); }
   });
 
-  if (playing) updateHud();
+  if (playing) { updateHud(); updateTags(); }
   if (!document.hidden) post.render(scene, camera);
 }
 
