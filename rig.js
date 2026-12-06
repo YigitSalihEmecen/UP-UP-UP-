@@ -101,16 +101,32 @@ export class Climber {
   // --- control API (one limb = one player) ---
   pick(i) {
     const l = this.limbs[i];
-    if (l.grip) { this.emit('release', l); l.grip = null; }
+    l.prev = l.grip;
+    l.grip = null;
     l.dragging = true;
   }
   aim(i, x, y) { this.limbs[i].target.set(x, y); }
+  // a drop on nothing puts the limb back on the hold it came from, if that's still there and in reach
   drop(i, level) {
-    const l = this.limbs[i];
+    const l = this.limbs[i], p = l.prev;
     l.dragging = false;
     const c = this.candidate(i, level);
+    l.prev = null;
     if (c) this.grab(l, c, level);
+    else if (p && p.hold.alive) {
+      const P = {}, r = this.rootOf(l);
+      level.holdPoint(p.hold, p.u, P);
+      if (Math.hypot(P.x - r.x, P.y - r.y) <= this.reach2D(l, P.z + l.p.off[2]) + 0.1) {
+        l.grip = { hold: p.hold, u: p.u, x: P.x, y: P.y, z: P.z };
+        l.end.set(P.x, P.y);
+        l.endVel.set(0, 0);
+      } else this.emit('release', l);
+    } else if (p) this.emit('release', l);
     return c;
+  }
+  release(i) {
+    const l = this.limbs[i];
+    if (l.grip) { l.grip = null; this.emit('release', l); }
   }
   legOk(l, x, y) {
     if (l.arm) return true;
@@ -120,7 +136,7 @@ export class Climber {
   candidate(i, level) {
     const l = this.limbs[i];
     const r = this.rootOf(l);
-    for (const p of [l.target, l.end]) {
+    for (const p of l.prev ? [l.target] : [l.target, l.end]) {
       const near = level.nearest(p.x, p.y, SNAP);
       if (near && Math.hypot(near.x - r.x, near.y - r.y) <= this.reach2D(l, near.z + l.p.off[2]) + 0.1 && this.legOk(l, near.x, near.y)) return near;
     }

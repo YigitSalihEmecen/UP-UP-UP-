@@ -304,6 +304,9 @@ function updateHud() {
     b.style.setProperty('--s', l.stamina.toFixed(3));
     b.querySelector('.o').textContent = S.role === 'solo' ? '' : playerName(S.owner[i]);
   });
+  const mine = S.mode === 'play' && canControl(S.sel) && !S.dragging;
+  $('#releaseBtn').disabled = !mine || !rig.limbs[S.sel].grip;
+  $('#passBtn').disabled = !mine;
   $('#marker').style.bottom = Math.min(100, (rig.pos.y / level.top) * 100) + '%';
   $('#height').textContent = Math.max(0, rig.pos.y - 1).toFixed(1) + 'm';
   const t = S.time;
@@ -342,7 +345,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   const m = { t: 'pick', i: S.sel, x: cursor.x, y: cursor.y };
   if (S.role === 'client') {
     const l = rig.limbs[S.sel];
-    l.local = true; l.dragging = true; l.grip = null; l.target.copy(cursor);
+    l.local = true; l.dragging = true; l.prev = l.grip; l.grip = null; l.target.copy(cursor);
     link.send(m);
   } else input(S.me, m);
 });
@@ -351,7 +354,7 @@ function release() {
   const m = { t: 'drop', i: S.sel, x: cursor.x, y: cursor.y };
   if (S.role === 'client') {
     const l = rig.limbs[S.sel];
-    l.dragging = false; l.localUntil = performance.now() + 400;
+    l.dragging = false; l.prev = null; l.localUntil = performance.now() + 400;
     link.send(m);
   } else input(S.me, m);
 }
@@ -381,10 +384,20 @@ function input(from, m) {
     rig.aim(i, m.x, m.y);
     const c = rig.drop(i, level);
     if (!c) play('whoosh', { vol: 0.15, rate: 1.6 });
-    if (S.role === 'host') dispatch({ type: 'turn', turn: (S.turn + 1) % 4 });
-    else if (c && S.auto) S.sel = (S.sel + 1) % 4;
+    else if (S.role === 'host') passTurn();
+    else if (S.auto) S.sel = (S.sel + 1) % 4;
   }
+  else if (m.t === 'release' && !rig.limbs[i].dragging) { rig.release(i); if (S.role === 'host') passTurn(); }
+  else if (m.t === 'pass' && S.role === 'host' && !rig.limbs[i].dragging) passTurn();
 }
+const passTurn = () => dispatch({ type: 'turn', turn: (S.turn + 1) % 4 });
+function act(t) {
+  if (S.mode !== 'play' || S.dragging || !canControl(S.sel)) return;
+  const m = { t, i: S.sel };
+  S.role === 'client' ? link.send(m) : input(S.me, m);
+}
+$('#releaseBtn').onclick = e => { e.currentTarget.blur(); act('release'); };
+$('#passBtn').onclick = e => { e.currentTarget.blur(); act('pass'); };
 
 function win() {
   S.won = true;
