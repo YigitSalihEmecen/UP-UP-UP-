@@ -463,6 +463,7 @@ function renderLobby() {
 }
 
 $('#friends').onclick = async () => {
+  if (!net.available()) return sticker('ONLINE PLAY IS ON PATCH.GG', '#FFFFFF', true);
   initAudio().catch(() => {});
   setMode('lobby');
   $('#lobbyMsg').textContent = 'OPENING ROOM…';
@@ -471,6 +472,7 @@ $('#friends').onclick = async () => {
   lobbyUpdate();
   try {
     link = await net.host({
+      name: myName() || undefined,
       onJoin: id => {
         S.players.push(id);
         play('click', { vol: 0.5, rate: 1.2 });
@@ -495,14 +497,18 @@ $('#friends').onclick = async () => {
     });
     S.players[0] = S.me = link.id;
     S.names = { [link.id]: myName() };
-    $('#link').value = `${location.origin}${location.pathname}?room=${link.id}`;
-    $('#lobbyMsg').textContent = /^(localhost|127\.)/.test(location.hostname) ? 'FRIENDS NEED THE GAME HOSTED, NOT ON LOCALHOST' : 'SEND THE LINK · START WHEN READY';
+    $('#link').value = (await link.invite().catch(() => null))?.link ?? link.code;
+    $('#lobbyMsg').textContent = `ROOM ${link.code} · SEND THE LINK · START WHEN READY`;
     lobbyUpdate();
   } catch (err) {
     $('#lobbyMsg').textContent = 'COULD NOT OPEN ROOM: ' + err.message;
   }
 };
-$('#copy').onclick = () => { navigator.clipboard?.writeText($('#link').value); $('#copy').textContent = 'COPIED'; setTimeout(() => ($('#copy').textContent = 'COPY'), 1200); };
+$('#copy').onclick = async () => {
+  const r = await link?.invite().catch(() => null);
+  if (!r?.copied) await navigator.clipboard?.writeText($('#link').value).catch(() => {});
+  $('#copy').textContent = 'COPIED'; setTimeout(() => ($('#copy').textContent = 'COPY'), 1200);
+};
 $('#start').onclick = () => { if (link) start(); };
 $('#leave').onclick = () => leave();
 
@@ -533,6 +539,7 @@ async function connect(room) {
   $('#lobbyMsg').textContent = 'CONNECTING…';
   try {
     link = await net.join(room, {
+      name: myName() || undefined,
       onMsg: m => {
         if (m.t === 's') return onSnap(m);
         if (m.t === 'ev') return level && react(m.e);
@@ -739,7 +746,7 @@ function tick() {
 await document.fonts.load('40px "Archivo Black"').catch(() => {});
 await pickLevel('building');
 setMode('title');
-const room = new URLSearchParams(location.search).get('room');
+const room = await net.launchRoom().catch(() => null);
 if (room) joinRoom(room);
 frame();
 // hidden tabs get no rAF, but the host simulates for everyone: a worker clock keeps it going
