@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { makeKit, toon, canvasTex, rng, GEO, FONT, flock, drift, dropper, tubeGeo, mergeGeos } from '../kit.js';
-import { play, gust, tweet, hoot } from '../audio.js';
+import { play, tweet, hoot, audioOut } from '../audio.js';
+import { makeWind } from '../wind.js';
 
 const C = {
   bark: '#8B5E3C', barkDark: '#5E3B22', moss: '#9BC53D', leaf: ['#3BB273', '#2E9E5E', '#7FD36B', '#56C271'],
@@ -400,7 +401,17 @@ export function build(scene) {
     lastGust = g;
     for (const h of k.holds) if (h.mover) h.strain = 0.35 * g;
   });
-  k.onEvent.gust = () => gust(GUST_LEN, 0.3);
+  // wind is louder the higher you are and once you're out among the leaves
+  let wind = null;
+  k.anim((dt, t, rig) => {
+    const a = audioOut();
+    if (!a) return;
+    wind ??= makeWind(a.ctx, a.master, 0.38);
+    const y = rig ? rig.pos.y : 6;
+    wind.update(dt, gustAt(t), THREE.MathUtils.clamp(y / 36, 0, 1), THREE.MathUtils.smoothstep(y, 10, 20));
+  });
+  const dispose = k.dispose;
+  k.dispose = () => { wind?.stop(); dispose(); };
   dropper(k, {
     every: 20,
     spots: () => [[-3.6, 16.2], [3.5, 18.3], [-3.0, 24.2], [3.8, 24.8], [-4.4, 29.7], [0.4, 31.3], [-3.2, 34.1], [-0.6, 36.0], [-1.9, 20.6]],

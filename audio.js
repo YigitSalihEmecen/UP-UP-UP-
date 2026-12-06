@@ -19,6 +19,8 @@ export async function initAudio() {
     })));
 }
 
+export const audioOut = () => ctx ? { ctx, master } : null;
+
 const last = {};
 export function play(bank, { vol = 1, rate = 1, jitter = 0.08, pan = 0, delay = 0 } = {}) {
   const list = buffers[bank];
@@ -67,19 +69,6 @@ export function bell(midi = 48, vol = 0.3) {
   if (!ctx) return;
   for (const [r, a, d] of [[0.5, 0.7, 6], [1, 1, 4.5], [1.19, 0.55, 3.5], [1.5, 0.35, 3], [2, 0.5, 2.4], [2.52, 0.2, 1.6], [3, 0.18, 1.2], [4.07, 0.1, 0.8]])
     tone(hz(midi) * r, 'sine', vol * a * 0.5, 0.004, d);
-}
-
-// wind gust: band-passed noise swelling in and out
-let noiseBuf;
-export function gust(len = 2.5, vol = 0.25) {
-  if (!ctx) return;
-  noiseBuf ??= (() => { const b = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })();
-  const s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
-  s.buffer = noiseBuf; s.loop = true;
-  f.type = 'bandpass'; f.Q.value = 0.8;
-  f.frequency.setValueAtTime(300, t); f.frequency.linearRampToValueAtTime(900, t + len * 0.5); f.frequency.linearRampToValueAtTime(350, t + len);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + len * 0.4); g.gain.linearRampToValueAtTime(0, t + len);
-  s.connect(f).connect(g).connect(master); s.start(t); s.stop(t + len + 0.05);
 }
 
 export function tweet(vol = 0.06) {
