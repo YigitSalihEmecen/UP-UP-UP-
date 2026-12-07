@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UP!UP!UP!</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #121212; --paper: #F6EFE0; --yellow: #FFE14D; --pink: #FF4D6D; --sky: #FFD9A8;
+    --head: "Archivo Black", "Arial Black", Impact, sans-serif; --mono: "Space Mono", ui-monospace, Menlo, monospace;
+    --mx: 0; --my: 0;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; overflow: hidden; background: var(--sky); color: var(--ink); font-family: var(--mono); user-select: none; }
+  svg { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  svg * { stroke-linecap: round; stroke-linejoin: round; }
+
+  .par { transform: translate(calc(var(--mx) * var(--d) * -1px), calc(var(--my) * var(--d) * -0.6px)); transition: transform .4s ease-out; }
+  .drift { animation: drift 14s ease-in-out infinite alternate; }
+  @keyframes drift { to { transform: translateX(calc(var(--d) * -0.6px)); } }
+  .cloud { animation: cloud var(--t) linear infinite; animation-delay: var(--dl); }
+  @keyframes cloud { from { transform: translateX(-420px); } to { transform: translateX(1900px); } }
+  .sway { transform-box: fill-box; transform-origin: 50% 100%; animation: sway var(--t, 4s) ease-in-out infinite alternate; animation-delay: var(--dl, 0s); }
+  @keyframes sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+  .fall { animation: fall var(--t) linear infinite; animation-delay: var(--dl); }
+  @keyframes fall {
+    from { transform: translate(0, -80px) rotate(0); opacity: 0; }
+    10% { opacity: 1; }
+    to { transform: translate(-260px, 1100px) rotate(720deg); opacity: 1; }
+  }
+  .bob { animation: bob 2.6s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform: translate(6px, -10px); } }
+  .reach { transform-origin: 38px -50px; animation: reach 1.3s ease-in-out infinite alternate; }
+  @keyframes reach { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
+  .flag { transform-origin: -22px 55px; animation: flag 2.6s ease-in-out infinite alternate; }
+  @keyframes flag { from { transform: rotate(6deg); } to { transform: rotate(-4deg); } }
+  .headtilt { transform-origin: 0 -80px; animation: tilt 2.6s ease-in-out infinite alternate; }
+  @keyframes tilt { from { transform: rotate(-4deg); } to { transform: rotate(5deg); } }
+  .sun { transform-box: fill-box; transform-origin: center; animation: spin 60s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #title { position: fixed; inset: 0; display: grid; align-items: center; padding: 5vh 5vw; pointer-events: none; }
+  #title > * { pointer-events: auto; justify-self: start; }
+  .logo { font: clamp(56px, 9vw, 168px)/.82 var(--head); letter-spacing: -.04em; color: var(--paper); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 6px 6px 0 var(--ink), 12px 12px 0 var(--pink); }
+  .logo span { display: block; width: max-content; animation: hop 1.8s cubic-bezier(.3, 0, .3, 1) infinite; }
+  .logo span:nth-child(1) { margin-left: 1em; animation-delay: .3s; }
+  .logo span:nth-child(2) { color: var(--yellow); margin-left: .5em; animation-delay: .15s; }
+  @keyframes hop { 0%, 40%, 100% { transform: none; } 15% { transform: translateY(-.12em) rotate(-2deg); } 28% { transform: translateY(.02em) scaleY(.94); } }
+  .menu { margin-top: 36px; display: flex; flex-direction: column; gap: 22px; align-items: flex-start; }
+  .levels { display: flex; }
+  .lvl { font: 15px var(--head); padding: 10px 16px 9px; border: 4px solid var(--ink); margin-right: -4px; background: var(--paper); cursor: pointer; color: var(--ink); }
+  .lvl::before { content: ""; display: inline-block; width: 12px; height: 12px; border: 3px solid var(--ink); background: var(--c); margin-right: 8px; vertical-align: -1px; }
+  .lvl.on { background: var(--ink); color: var(--paper); }
+  .lvl.on::before { border-color: var(--paper); }
+  .row { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .btn {
+    font: 28px/1 var(--head); text-transform: uppercase; letter-spacing: .02em; color: var(--ink); text-decoration: none; text-align: center;
+    background: var(--yellow); border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink);
+    padding: 20px 44px 18px; cursor: pointer; transition: transform .06s, box-shadow .06s;
+  }
+  .btn:hover { transform: translate(-2px, -2px); box-shadow: 10px 10px 0 var(--ink); }
+  .btn:active { transform: translate(8px, 8px); box-shadow: 0 0 0 var(--ink); }
+  .btn.alt { background: var(--paper); }
+  @media (orientation: portrait) {
+    #title { align-items: start; }
+    .menu { position: fixed; left: 5vw; right: 5vw; bottom: 4vh; margin: 0; gap: 14px; }
+    .menu .row { flex-direction: column; align-items: stretch; gap: 14px; }
+    .menu .btn { font-size: 20px; padding: 14px 20px 12px; box-shadow: 6px 6px 0 var(--ink); }
+  }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+<svg id="scene" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+  <defs>
+    <g id="cl"><path d="M0 40 a32 32 0 0 1 40-38 a42 42 0 0 1 78-6 a30 30 0 0 1 52 22 a22 22 0 0 1 4 42 H8 a22 22 0 0 1-8-20z" fill="#fff" stroke="#121212" stroke-width="5"/></g>
+    <g id="leaf"><path d="M0 0 q14-22 0-40 q-14 18 0 40z" fill="#7FD36B" stroke="#121212" stroke-width="3"/></g>
+    <g id="bush">
+      <circle cx="-70" cy="10" r="70" fill="#2E9E5E"/><circle cx="40" cy="-30" r="90" fill="#3BB273"/><circle cx="120" cy="30" r="60" fill="#2E9E5E"/><circle cx="-10" cy="40" r="70" fill="#56C271"/>
+      <path d="M-120 60 a70 70 0 0 1 20-110 a90 90 0 0 1 150-50 a70 70 0 0 1 120 70 a60 60 0 0 1-10 100z" fill="none" stroke="#121212" stroke-width="6"/>
+      <path d="M-20 -60 q30-20 60-10 M70 0 q20 10 30 30 M-80 0 q10-20 30-24" fill="none" stroke="#121212" stroke-width="4" opacity=".35"/>
+    </g>
+  </defs>
+  <rect x="-400" y="-200" width="2400" height="1400" fill="#FFD9A8"/>
+
+  <g class="par" style="--d:6"><g class="drift" style="--d:6">
+    <g class="sun"><circle cx="330" cy="200" r="150" fill="none" stroke="#FFE14D" stroke-width="10" stroke-dasharray="6 34"/></g>
+    <circle cx="330" cy="200" r="100" fill="#FFE14D" stroke="#121212" stroke-width="6"/>
+    <circle cx="330" cy="200" r="70" fill="#FFF2A8"/>
+  </g></g>
+
+  <g class="par" style="--d:10">
+    <use href="#cl" class="cloud" style="--t:90s;--dl:-20s" transform="translate(0 120) scale(1.1)"/>
+    <use href="#cl" class="cloud" style="--t:70s;--dl:-55s" transform="translate(0 300) scale(.8)"/>
+    <use href="#cl" class="cloud" style="--t:110s;--dl:-80s" transform="translate(0 60) scale(.6)"/>
+  </g>
+
+  <g class="par" style="--d:14"><g class="drift" style="--d:14">
+    <path d="M-300 760 Q-60 560 200 700 T700 660 T1200 700 T1900 640 V1200 H-300z" fill="#B6A8E8" stroke="#121212" stroke-width="6"/>
+    <path d="M-300 830 Q100 700 420 800 T1000 780 T1600 760 T1900 800 V1200 H-300z" fill="#F2B07A" stroke="#121212" stroke-width="6"/>
+  </g></g>
+
+  <g class="par" style="--d:22"><g class="drift" style="--d:22">
+    <path d="M-300 900 Q200 820 600 900 T1400 880 T1900 900 V1200 H-300z" fill="#9AD27A" stroke="#121212" stroke-width="6"/>
+    <g class="sway" style="--t:3.4s"><use href="#bush" transform="translate(140 880) scale(.9)"/></g>
+  </g></g>
+
+  <!-- tree -->
+  <g class="par" style="--d:34">
+    <g class="sway" style="--t:5s;--dl:-1s"><use href="#bush" transform="translate(560 90) scale(1.5)"/></g>
+    <g class="sway" style="--t:4.4s"><use href="#bush" transform="translate(1520 120) scale(1.7)"/></g>
+    <path d="M940 300 Q760 240 520 250 Q500 262 520 274 Q740 286 920 360z" fill="#8B5E3C" stroke="#121212" stroke-width="6"/>
+    <path d="M930 1100 C960 860 1000 700 1040 560 C1000 420 900 260 820 -60 L1010 -60 C1060 200 1090 330 1120 430 C1160 330 1230 160 1330 -60 L1520 -60 C1400 180 1290 420 1240 560 C1250 760 1290 900 1330 1100z" fill="#8B5E3C" stroke="#121212" stroke-width="7"/>
+    <g fill="none" stroke="#5E3B22" stroke-width="7">
+      <path d="M990 1060 q-10-140 30-300"/><path d="M1100 1080 q20-180-10-360"/><path d="M1230 1060 q-30-160-20-300"/>
+      <path d="M900 100 q40 120 90 200"/><path d="M950 -20 q30 90 50 160"/><path d="M1380 60 q-50 100-110 220"/><path d="M1440 -10 q-30 60-70 130"/>
+      <path d="M1150 640 q-30 80 0 180" stroke="#B98457"/><path d="M1060 760 q30 60 10 140" stroke="#B98457"/>
+    </g>
+    <g stroke="#121212" stroke-width="5">
+      <path d="M1052 980 l10-40 l-14-36 l12-44 l-8-30" fill="none" stroke-width="12"/>
+      <path d="M1036 904 q14-6 26 0" fill="none" stroke="#B98457" stroke-width="6"/>
+      <path d="M1160 790 q40-46 90 0 q-44 18-90 0z" fill="#9A6A44"/>
+      <path d="M1176 778 q26-20 52-4" fill="none" stroke="#C99A62" stroke-width="6"/>
+      <ellipse cx="955" cy="418" rx="40" ry="50" fill="#9A6A44"/>
+      <ellipse cx="955" cy="424" rx="26" ry="36" fill="#2A1A0E"/>
+      <path d="M1215 548 q30-34 68-8 q-30 30-68 8z" fill="#9A6A44"/>
+      <rect x="1232" y="238" width="128" height="30" rx="4" fill="#C99A62" transform="rotate(-6 1296 253)"/>
+      <g fill="#E4E4E4" stroke-width="3"><circle cx="1246" cy="258" r="5"/><circle cx="1344" cy="248" r="5"/></g>
+      <ellipse cx="905" cy="170" rx="22" ry="30" fill="#2A1A0E"/>
+      <path d="M1170 330 q14-30 40-24 q8 16-6 30z" fill="#5E3B22"/>
+    </g>
+    <g class="sway" style="--t:3.8s;--dl:-2s"><use href="#bush" transform="translate(470 230) scale(.9)"/></g>
+  </g>
+
+  <!-- climber: back view, left hand locked off, right hand reaching, left leg flagged -->
+  <g class="par" style="--d:34">
+    <g transform="translate(1110 520) scale(1.25)">
+      <g class="bob">
+        <g class="flag">
+          <path d="M-22 55 L-110 80 L-190 112" fill="none" stroke="#121212" stroke-width="34"/>
+          <path d="M-22 55 L-110 80" fill="none" stroke="#9B5CFF" stroke-width="24"/>
+          <path d="M-110 80 L-190 112" fill="none" stroke="#7C4ACC" stroke-width="22"/>
+          <path d="M-178 96 q-40-6-62 14 q6 22 36 20 l34-6z" fill="#fff" stroke="#121212" stroke-width="5"/>
+          <path d="M-240 110 q12 14 36 18" fill="none" stroke="#2A2A2A" stroke-width="8"/>
+        </g>
+        <path d="M22 55 L95 95 L74 172" fill="none" stroke="#121212" stroke-width="34"/>
+        <path d="M22 55 L95 95" fill="none" stroke="#00C48C" stroke-width="24"/>
+        <path d="M95 95 L74 172" fill="none" stroke="#009D70" stroke-width="22"/>
+        <path d="M56 168 q-6 26 22 30 q26 0 26-22 z" fill="#fff" stroke="#121212" stroke-width="5"/>
+        <path d="M-38 -50 L-98 -6 L-124 -86" fill="none" stroke="#121212" stroke-width="30"/>
+        <path d="M-38 -50 L-98 -6" fill="none" stroke="#3D5AFE" stroke-width="20"/>
+        <path d="M-98 -6 L-124 -86" fill="none" stroke="#3148CB" stroke-width="18"/>
+        <circle cx="-126" cy="-96" r="17" fill="#fff" stroke="#121212" stroke-width="5"/>
+        <path d="M-142 -104 q16-10 32 0" fill="none" stroke="#121212" stroke-width="5"/>
+
+        <rect x="-50" y="-76" width="100" height="110" rx="44" fill="#F4F0E6" stroke="#121212" stroke-width="6"/>
+        <rect x="-44" y="28" width="88" height="54" rx="26" fill="#F4F0E6" stroke="#121212" stroke-width="6"/>
+        <rect x="-50" y="20" width="100" height="14" rx="6" fill="#1C1C1C"/>
+        <rect x="6" y="34" width="22" height="26" rx="6" fill="#18A999" stroke="#121212" stroke-width="4"/>
+        <rect x="-36" y="-64" width="72" height="86" rx="28" fill="#F5B83D" stroke="#121212" stroke-width="6"/>
+        <path d="M-36 -40 q36-30 72 0 v-6 q-36-30-72 0z" fill="#D98E1F" stroke="#121212" stroke-width="5"/>
+        <rect x="-22" y="-12" width="44" height="28" rx="12" fill="#D98E1F" stroke="#121212" stroke-width="4"/>
+        <circle cx="-46" cy="-52" r="13" fill="#3D5AFE" stroke="#121212" stroke-width="5"/>
+
+        <g class="headtilt">
+          <rect x="-12" y="-92" width="24" height="18" fill="#E9B48F" stroke="#121212" stroke-width="5"/>
+          <circle cx="0" cy="-112" r="30" fill="#E9B48F" stroke="#121212" stroke-width="6"/>
+          <path d="M-31 -110 a31 31 0 0 1 62 0z" fill="#1C1C1C" stroke="#121212" stroke-width="6"/>
+          <rect x="-33" y="-114" width="66" height="14" rx="6" fill="#fff" stroke="#121212" stroke-width="5"/>
+          <circle cx="0" cy="-146" r="12" fill="#fff" stroke="#121212" stroke-width="5"/>
+        </g>
+
+        <g class="reach">
+          <path d="M38 -50 L84 -120 L112 -198" fill="none" stroke="#121212" stroke-width="30"/>
+          <path d="M38 -50 L84 -120" fill="none" stroke="#FF3D7F" stroke-width="20"/>
+          <path d="M84 -120 L112 -198" fill="none" stroke="#CC3166" stroke-width="18"/>
+          <circle cx="46" cy="-52" r="13" fill="#FF3D7F" stroke="#121212" stroke-width="5"/>
+          <path d="M104 -200 q-8-22 6-30 q2-14 14-10 q8-10 16 0 q12 0 8 16 q8 14-6 26 q-18 14-38-2z" fill="#fff" stroke="#121212" stroke-width="5"/>
+          <path d="M124 -236 l6-18 M140 -228 l14-12 M108 -232 l-6-16" stroke="#121212" stroke-width="5"/>
+        </g>
+      </g>
+    </g>
+  </g>
+
+  <g class="par" style="--d:60">
+    <use href="#leaf" class="fall" style="--t:9s;--dl:-1s" transform="translate(1300 0)"/>
+    <use href="#leaf" class="fall" style="--t:12s;--dl:-6s" transform="translate(800 0) scale(.8)"/>
+    <use href="#leaf" class="fall" style="--t:10s;--dl:-4s" transform="translate(1550 0) scale(1.2)"/>
+    <g class="sway" style="--t:3s;--dl:-1.5s"><use href="#bush" transform="translate(1640 1040) scale(1.4)"/></g>
+  </g>
+</svg>
+
+<section id="title">
+  <div>
+    <h1 class="logo"><span>UP!</span><span>UP!</span><span>UP!</span></h1>
+    <div class="menu">
+      <div class="levels">
+        <button class="lvl on" style="--c:#E06A4C">BUILDING</button><button class="lvl" style="--c:#3BB273">TREE</button><button class="lvl" style="--c:#9B5CFF">CHURCH</button>
+      </div>
+      <div class="row">
+        <a class="btn" href="./">▲ Play</a>
+        <a class="btn alt" href="./">★ Play with friends</a>
+      </div>
+    </div>
+  </div>
+</section>
+<script>
+  const svg = document.getElementById('scene'), root = document.documentElement.style;
+  const frame = () => svg.setAttribute('viewBox', innerWidth > innerHeight ? '0 0 1600 1000' : '600 -60 1000 1300');
+  addEventListener('resize', frame);
+  frame();
+  addEventListener('pointermove', e => {
+    root.setProperty('--mx', (e.clientX / innerWidth * 2 - 1).toFixed(3));
+    root.setProperty('--my', (e.clientY / innerHeight * 2 - 1).toFixed(3));
+  });
+  document.querySelectorAll('.lvl').forEach(b => b.onclick = () => document.querySelectorAll('.lvl').forEach(o => o.classList.toggle('on', o === b)));
+</script>
+</body>
+</html>
