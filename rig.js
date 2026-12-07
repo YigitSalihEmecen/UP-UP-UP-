@@ -357,7 +357,7 @@ export class Climber {
     mesh([...buildHead(), ...buildHat()], head);
     this.flaps = [-1, 1].map(s => {
       const pivot = new THREE.Group();
-      pivot.position.set(s * 0.122, 0.006, 0.004);
+      pivot.position.set(s * 0.132, 0, 0);
       mesh(buildFlap(s), pivot);
       head.add(pivot);
       return { s, pivot, pitch: 0, roll: 0, vp: 0, vr: 0, prev: null, v: new THREE.Vector3(), a: new THREE.Vector3() };
@@ -684,14 +684,23 @@ function warp(geo, fn) {
   geo.computeVertexNormals();
   return geo;
 }
+// crown cross-section (radius, height), a closed loop: inner lining from the top down, round the rolled lip, outer dome back up
+const CROWN = [[0, 0.138], [0.05, 0.13], [0.1, 0.1], [0.12, 0.05], [0.124, 0.005], [0.129, -0.018], [0.14, -0.024], [0.15, -0.012],
+  [0.154, 0.02], [0.15, 0.06], [0.136, 0.106], [0.106, 0.145], [0.062, 0.168], [0, 0.176]];
 function buildHat() {
-  const h = [], S = [0.98, 1.07, 1.02];
-  part(h, new THREE.SphereGeometry(0.133, 28, 11, 0, Math.PI * 2, 0, Math.PI * 0.56), HAT, [0, 0.006, 0], [0, 0, 0], S);
-  for (const ry of [0, Math.PI / 2]) part(h, new THREE.TorusGeometry(0.1335, 0.003, 4, 28, Math.PI), HAT_SEAM, [0, 0.006, 0], [0, ry, 0], S);
-  part(h, blob(0.014, 0.008, 0.014, 2), HAT_SEAM, [0, 0.148, 0]);
-  const brim = blob(0.124, 0.042, 0.026, 3, 0, 22, 12);
-  bend(brim, -4.4);
-  part(h, fuzz(brim, 0.003), FUR, [0, 0.07, -0.124], [-0.28, 0, 0]);
+  const h = [], S = [0.98, 1, 1.02], tilt = [0.22, 0, 0];
+  const prof = new THREE.SplineCurve(CROWN.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(48);
+  part(h, new THREE.LatheGeometry(prof, 32), HAT, [0, 0, 0], tilt, S);
+  const dome = CROWN.slice(8).map(([r, y]) => [r + 0.003, y]);
+  for (const ry of [0, Math.PI / 2]) {
+    const pts = [...dome.map(([r, y]) => new THREE.Vector3(-r, y, 0)), ...dome.reverse().slice(1).map(([r, y]) => new THREE.Vector3(r, y, 0))];
+    dome.reverse();
+    part(h, tubeGeo(pts, [0.0035, 0.0035], { seg: 5 }).rotateY(ry), HAT_SEAM, [0, 0, 0], tilt, S);
+  }
+  part(h, blob(0.016, 0.01, 0.016, 2), HAT_SEAM, [0, 0.178, 0], tilt, S);
+  const brim = blob(0.13, 0.05, 0.032, 3, 0, 22, 12);
+  bend(brim, -4);
+  part(h, fuzz(brim, 0.003), FUR, [0, 0.058, -0.146], [-0.2, 0, 0]);
   return h;
 }
 // one ear flap, pivot-local (hinge at the top): a long tongue that narrows toward the jaw and curls round the cheek,
