@@ -42,9 +42,9 @@
   .btn.small { font-size: 16px; padding: 10px 16px 9px; box-shadow: 5px 5px 0 var(--ink); }
   #lobby { display: none; padding: 22px 24px; width: min(460px, 90vw); }
   #lobby h3 { font: 22px var(--head); margin-bottom: 14px; }
-  .link { display: flex; margin-bottom: 18px; }
-  .link input { flex: 1; min-width: 0; font: 700 12px var(--mono); border: 4px solid var(--ink); border-right: 0; padding: 8px 10px; background: #fff; color: var(--ink); }
-  .link .btn { box-shadow: none; }
+  .invite { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 20px; }
+  .invite span { font: 700 11px var(--mono); text-align: right; }
+  .invite b { display: block; font: 20px var(--head); letter-spacing: .08em; }
   #players { list-style: none; padding: 0; margin: 0 0 18px; }
   #players li { display: flex; justify-content: space-between; border: 3px solid var(--ink); margin-top: -3px; padding: 7px 10px; font: 14px var(--head); background: #fff; }
   #players li small { font: 700 11px var(--mono); display: flex; gap: 4px; }
@@ -137,7 +137,7 @@
   <div id="lobby" class="panel">
     <h3 id="lobbyTitle">ROOM</h3>
     <label class="nick"><span>NAME</span><input id="nick" maxlength="12" autocomplete="off" spellcheck="false" placeholder="TYPE A NICKNAME"></label>
-    <div class="link" id="linkRow"><input id="link" readonly><button id="copy" class="btn small">COPY</button></div>
+    <div class="invite" id="linkRow"><button id="invite" class="btn">✉ Invite friends</button><span>ROOM<b id="code">······</b></span></div>
     <ul id="players"></ul>
     <div id="lobbyMsg"></div>
     <div class="row"><button id="join" class="btn small">▲ JOIN</button><button id="start" class="btn small">▲ START</button><button id="leave" class="btn small alt">✕ LEAVE</button></div>

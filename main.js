@@ -277,7 +277,7 @@ nick.oninput = () => {
   if (S.role === 'host') { S.names[S.me] = myName(); lobbyUpdate(); }
   else if (S.role === 'client' && link) link.send({ t: 'name', name: myName() });
 };
-nick.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { nick.blur(); if (S.role === 'client' && !link) $('#join').click(); } };
+nick.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') { nick.blur(); if (S.role === 'client' && !link && !S.joining) $('#join').click(); } };
 
 // each limb carries its player's name just outside the hand or foot
 const tags = LIMBS.map(l => { const el = document.createElement('div'); el.className = 'tag'; el.style.setProperty('--c', l.color); $('#tags').append(el); return el; });
@@ -484,9 +484,9 @@ function renderLobby() {
   $('#players').innerHTML = S.players.map((p, n) => `<li><span>${esc(playerName(p))}<em>${[n === 0 && 'HOST', p === S.me && 'YOU'].filter(Boolean).join(' · ')}</em></span><small>${
     LIMBS.map((l, i) => S.owner[i] === p ? `<i style="--c:${l.color}" title="${l.name}"></i>` : '').join('')}</small></li>`).join('');
   $('#start').style.display = S.role === 'host' ? '' : 'none';
-  $('#join').style.display = S.role === 'client' && !link ? '' : 'none';
+  $('#join').style.display = S.role === 'client' && !link && !S.joining ? '' : 'none';
   $('#linkRow').style.display = S.role === 'host' ? '' : 'none';
-  $('#lobbyTitle').textContent = `${S.role === 'host' ? 'YOUR ROOM' : 'ROOM'} · ${LEVELS[S.pick]?.name ?? ''}`;
+  $('#lobbyTitle').textContent = `PLAY WITH FRIENDS · ${LEVELS[S.pick]?.name ?? ''}`;
 }
 
 $('#friends').onclick = async () => {
@@ -523,18 +523,20 @@ $('#friends').onclick = async () => {
       },
     });
     S.players[0] = S.me = link.id;
+    if (!myName()) nick.value = cleanName(link.name);
     S.names = { [link.id]: myName() };
-    $('#link').value = (await link.invite().catch(() => null))?.link ?? link.code;
-    $('#lobbyMsg').textContent = `ROOM ${link.code} · SEND THE LINK · START WHEN READY`;
+    $('#code').textContent = link.code;
+    sessionStorage.setItem('hosted', link.code);
+    $('#lobbyMsg').textContent = 'INVITE UP TO 3 FRIENDS · START WHEN EVERYONE IS IN';
     lobbyUpdate();
   } catch (err) {
     $('#lobbyMsg').textContent = 'COULD NOT OPEN ROOM: ' + err.message;
   }
 };
-$('#copy').onclick = async () => {
+$('#invite').onclick = async e => {
+  e.currentTarget.blur();
   const r = await link?.invite().catch(() => null);
-  if (!r?.copied) await navigator.clipboard?.writeText($('#link').value).catch(() => {});
-  $('#copy').textContent = 'COPIED'; setTimeout(() => ($('#copy').textContent = 'COPY'), 1200);
+  $('#lobbyMsg').textContent = r?.copied ? 'INVITE LINK COPIED · SEND IT TO YOUR FRIENDS' : r?.link ? `SEND THIS LINK: ${r.link}` : `FRIENDS CAN JOIN WITH ROOM CODE ${link?.code ?? ''}`;
 };
 $('#start').onclick = () => { if (link) start(); };
 $('#leave').onclick = () => leave();
@@ -555,15 +557,19 @@ function joinRoom(room) {
   setMode('lobby');
   S.role = 'client';
   document.body.dataset.net = '1';
+  S.joining = false;
   renderLobby();
-  $('#lobbyMsg').textContent = 'PICK A NICKNAME, THEN JOIN';
+  $('#lobbyMsg').textContent = 'YOUR FRIENDS ARE WAITING · TYPE YOUR NAME AND JOIN';
   $('#join').onclick = () => connect(room);
   nick.focus();
+  nick.select();
 }
 async function connect(room) {
   initAudio().catch(() => {});
-  $('#join').style.display = 'none';
-  $('#lobbyMsg').textContent = 'CONNECTING…';
+  S.joining = true;
+  renderLobby();
+  $('#lobbyMsg').textContent = 'JOINING YOUR FRIENDS…';
+  setTimeout(() => { if (S.role === 'client' && !S.players.length) leave('COULD NOT REACH THE ROOM'); }, 10000);
   try {
     link = await net.join(room, {
       name: myName() || undefined,
@@ -575,16 +581,19 @@ async function connect(room) {
           Object.assign(S, { players: m.players, owner: m.owner, names: m.names ?? {} });
           if (S.mode !== 'play') pickLevel(m.level);
           renderLobby();
-          $('#lobbyMsg').textContent = 'WAITING FOR THE HOST TO START';
+          $('#lobbyMsg').textContent = `WAITING FOR ${playerName(S.players[0])} TO START`;
         }
         if (m.t === 'start') clientStart(m.level);
       },
       onClose: () => link && leave('HOST LEFT'),
     });
+    if (S.role !== 'client') { link.close(); link = null; return; }
+    if (!myName()) nick.value = cleanName(link.name);
     link.send({ t: 'name', name: myName() });
   } catch (err) {
-    $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + err.message;
-    $('#join').style.display = '';
+    S.joining = false;
+    renderLobby();
+    $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + (err.code === 'room_full' ? 'THE ROOM IS FULL' : err.code === 'room_not_found' ? 'THE ROOM HAS CLOSED' : err.message);
   }
 }
 async function clientStart(key) {
@@ -782,7 +791,7 @@ pickLevel('building');
 await loadLevel(TITLE_LEVEL);
 setMode('title');
 const room = await net.launchRoom().catch(() => null);
-if (room) joinRoom(room);
+if (room && room !== sessionStorage.getItem('hosted')) joinRoom(room);
 frame();
 // hidden tabs get no rAF, but the host simulates for everyone: a worker clock keeps it going
 const bg = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'])));

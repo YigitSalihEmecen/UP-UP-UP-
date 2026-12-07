@@ -20,6 +20,7 @@ export async function host({ name, onJoin, onLeave, onMsg }) {
   room.on('leave', p => onLeave(p.id));
   return {
     id: room.me.id,
+    name: room.me.name,
     code: room.code,
     send: (to, m) => post(m, to),
     broadcast: m => post(m),
@@ -35,5 +36,5 @@ export async function join(code, { name, onMsg, onClose }) {
   const post = wire(room, (from, m) => { if (m.t === 'welcome') hostId = from; onMsg(m); });
   room.on('leave', p => p.id === hostId && onClose());
   room.on('close', e => e.code !== 'left' && onClose());
-  return { id: room.me.id, send: m => post(m, FAST.has(m.t) ? null : hostId), close: () => room.leave() };
+  return { id: room.me.id, name: room.me.name, send: m => post(m, FAST.has(m.t) ? null : hostId), close: () => room.leave() };
 }
