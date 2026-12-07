@@ -77,6 +77,12 @@ export function tweet(vol = 0.06) {
   for (let i = 0; i < n; i++) tone(f * (1 + Math.random() * 0.2), 'sine', vol, 0.005, 0.07, i * 0.11, 1.5);
 }
 
+export function chitter(vol = 0.05) {
+  if (!ctx) return;
+  const n = 5 + Math.floor(Math.random() * 4), f = 1900 + Math.random() * 500;
+  for (let i = 0; i < n; i++) tone(f * (1 + (i % 2) * 0.25), 'square', vol, 0.003, 0.035, i * 0.055, 0.8);
+}
+
 export function hoot(vol = 0.12) {
   if (!ctx) return;
   tone(380, 'sine', vol, 0.04, 0.25, 0, 0.9);
