@@ -30,6 +30,7 @@ export function build(scene) {
   }, [1, 1]);
   const barkMat = toon('#fff', { map: barkTex });
   const parts = new Map(); // parent group -> geometries to merge
+  let stemGeo = null;
   const addGeo = (geo, parent = root) => (parts.get(parent) ?? parts.set(parent, []).get(parent)).push(geo);
 
   // ---- one continuous stem: the trunk flows into the left leader; axis pushed back so the front sits at z≈0.1 ----
@@ -44,7 +45,7 @@ export function build(scene) {
   const leaderFront = trunkFront, LZ = AZ;
   {
     const ys = [-0.3, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 19.5, 21, 22.5, 24.5, 27, 29, 31, 33, 35, 37, 37.6];
-    addGeo(tubeGeo([...ys, 38.1].map(y => V(AX(y), y, AZ(y))), (t, c) => R(c.y) * (c.y > 37 ? lerp(1, 0.3, (c.y - 37) / 1.1) : 1), { seg: 32, noise: 0.05, rand, rings: 110 }));
+    addGeo(stemGeo = tubeGeo([...ys, 38.1].map(y => V(AX(y), y, AZ(y))), (t, c) => R(c.y) * (c.y > 37 ? lerp(1, 0.3, (c.y - 37) / 1.1) : 1), { seg: 32, noise: 0.05, rand, rings: 110 }));
     for (let i = 0; i < ys.length - 1; i++)
       k.solidCap(AX(ys[i]), ys[i], AX(ys[i + 1]), ys[i + 1], (R(ys[i]) + R(ys[i + 1])) / 2, (AZ(ys[i]) + AZ(ys[i + 1])) / 2);
   }
@@ -76,6 +77,73 @@ export function build(scene) {
     g.computeVertexNormals();
     addGeo(g.translate(x, y, z));
   };
+  // bark scars (holes, cracks) are skins laid onto the stem's real, noisy surface: found by casting onto its mesh,
+  // textured with the stem's own uvs at their edge and faded out there, so they melt into the bark
+  const scars = [];
+  const hash = (x, y) => rng(Math.floor(x * 1000 + y * 7919));
+  // an irregular hole with a swollen lip of callus bark round it
+  const pocket = (cx, cy, rx, ry, lip) => {
+    const r = hash(cx, cy), ph = [r() * 6.3, r() * 6.3, r() * 6.3], qs = [0, 0.35, 0.65, 0.85, 0.95, 1, 1.06, 1.13, 1.2, 1.28, 1.38, 1.5, 1.65], segs = 40;
+    scars.push({ x: cx, y: cy, ext: Math.max(rx, ry) * 2.2, rows: qs.length, cols: segs + 1, sample: (i, j) => {
+      const q = qs[i], th = j / segs * Math.PI * 2, n = 1 + 0.17 * Math.sin(2 * th + ph[0]) + 0.11 * Math.sin(3 * th + ph[1]) + 0.06 * Math.sin(5 * th + ph[2]);
+      const lit = sm(0.2, 0.95, q) * (0.3 + 0.45 * Math.max(0, -Math.sin(th)));
+      return [cx + Math.cos(th) * rx * n * q, cy + Math.sin(th) * ry * n * q, lip * Math.exp(-(((q - 1.12) / 0.11) ** 2)),
+        1 - sm(0.84, 1.02, q), lit, 1 - sm(1.28, 1.65, q), th / Math.PI * 0.6, q * ry * n * 2, 1 - sm(0.85, 1, q) + sm(1.2, 1.7, q)];
+    } });
+  };
+  // a lens-shaped split that wanders a little, its lips curled up out of the bark
+  const crack = (cx, cy, a, len, s) => {
+    const r = hash(cx, cy), p1 = r() * 6.3, p2 = r() * 6.3, d = V(Math.cos(a), Math.sin(a), 0), nr = V(-d.y, d.x, 0);
+    const us = Array.from({ length: 44 }, (_, j) => lerp(-len / 2 - 0.15 * s, len / 2 + 0.15 * s, j / 43));
+    const vs = Array.from({ length: 27 }, (_, k) => Math.sign(k - 13) * 0.18 * s * (Math.abs(k - 13) / 13) ** 1.7);
+    scars.push({ x: cx, y: cy, ext: len, rows: us.length, cols: vs.length, sample: (i, j) => {
+      const u = us[i], v = vs[j], f = Math.max(0, 1 - (2 * u / len) ** 2), c = 0.022 * s * Math.sin(u / len * 9.4 + p1) + 0.012 * s * Math.sin(u / len * 21 + p2);
+      const e = Math.abs(u) <= len / 2 ? Math.abs(v) - 0.07 * s * f ** 0.65 : Math.hypot(Math.abs(u) - len / 2, v);
+      const x = cx + d.x * u + nr.x * (v + c * f), y = cy + d.y * u + nr.y * (v + c * f);
+      return [x, y, 0.04 * s * Math.exp(-(((e - 0.026 * s) / (0.024 * s)) ** 2)) * f ** 0.5, 1 - sm(-0.012 * s, 0.004 * s, e), 0, 1 - sm(0.06 * s, 0.16 * s, e), 0, 0, 1];
+    } });
+  };
+  function buildScars() {
+    const P = stemGeo.attributes.position, UV = stemGeo.attributes.uv, I = stemGeo.index.array;
+    const ray = new THREE.Ray(V(), V(0, 0, -1)), hit = V(), bc = V(), pos = [], col = [], uv = [], idx = [];
+    const dark = [0.06, 0.04, 0.025], wood = [0.5, 0.35, 0.22];
+    for (const sc of scars) {
+      const near = [];
+      for (let i = 0; i < I.length; i += 3) {
+        const v = [I[i], I[i + 1], I[i + 2]];
+        if (!v.some(w => Math.abs(P.getX(w) - sc.x) < sc.ext && Math.abs(P.getY(w) - sc.y) < sc.ext && P.getZ(w) > AZ(P.getY(w)))) continue;
+        near.push([...v.map(w => V(P.getX(w), P.getY(w), P.getZ(w))), ...v.map(w => new THREE.Vector2(UV.getX(w), UV.getY(w)))]);
+      }
+      const base = pos.length / 3;
+      for (let i = 0; i < sc.rows; i++) for (let j = 0; j < sc.cols; j++) {
+        const [x, y, lift, inside, lit, alpha, su, sv, w] = sc.sample(i, j);
+        ray.origin.set(x, y, 50);
+        let z = -1e9, tu = 0, tv = 0;
+        for (const [a, b, c, ua, ub, uc] of near) if (ray.intersectTriangle(a, b, c, false, hit) && hit.z > z) {
+          z = hit.z; THREE.Triangle.getBarycoord(hit, a, b, c, bc);
+          tu = ua.x * bc.x + ub.x * bc.y + uc.x * bc.z; tv = ua.y * bc.x + ub.y * bc.y + uc.y * bc.z;
+        }
+        if (z === -1e9) z = trunkFront(x, y);
+        pos.push(x, y, z + 0.004 + lift);
+        const tint = dark.map((dk, m) => lerp(1, lerp(dk, wood[m], lit), inside));
+        col.push(...tint, alpha);
+        uv.push(lerp(su, tu, w), lerp(sv, tv, w));
+      }
+      for (let i = 0; i < sc.rows - 1; i++) for (let j = 0; j < sc.cols - 1; j++) {
+        const a = base + i * sc.cols + j, b = a + sc.cols;
+        idx.push(a, b, a + 1, a + 1, b, b + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    const m = new THREE.Mesh(g, toon('#fff', { map: barkTex, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }));
+    m.receiveShadow = true;
+    root.add(m);
+  }
   // hand holds in the bark. Every kind grips at the same spot a plain knot would (centre x, y + 0.04s),
   // so the route stays the same whatever a hold looks like:
   //   knot   a dark knot-eye          pocket  a woodpecker hole, grabbed by its lower lip
@@ -84,13 +152,10 @@ export function build(scene) {
   const knot = (x, y, s = 1, onLeader = null, kind = 'knot') => {
     const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02, yh = y + 0.04 * s, hz = z + 0.08;
     if (kind === 'pocket') {
-      const yc = yh + 0.14 * s;
-      B.add('sph', x, yc, z - 0.03, 0.34 * s, 0.3 * s, 0.12, '#1E120A');
-      B.add('tor', x, yc, z, 0.4 * s, 0.36 * s, 1.8, '#6B4428');
+      pocket(x, yh + 0.15 * s, 0.15 * s, 0.18 * s, 0.045 * s);
     } else if (kind === 'crack') {
       const a = (Math.round(x * 10 + y * 3) % 2 ? 1 : -1) * 0.3 + Math.PI / 2, dx = Math.cos(a), dy = Math.sin(a);
-      for (const side of [-1, 1]) B.add('sph', x - dy * side * 0.05 * s, yh + dx * side * 0.05 * s, z, 0.1 * s, 0.95 * s, 0.1, '#B98457', [0, 0, a - Math.PI / 2 + side * 0.05]);
-      B.add('sph', x, yh, z + 0.012, 0.11 * s, 0.85 * s, 0.1, '#24150B', [0, 0, a - Math.PI / 2]);
+      crack(x, yh, a, s, s);
       return knots.push(k.hold(x - dx * 0.2 * s, yh - dy * 0.2 * s, x + dx * 0.2 * s, yh + dy * 0.2 * s, hz, 'wood'));
     } else if (kind === 'plank') {
       const tilt = Math.round(y * 7) % 2 ? 0.06 : -0.05;
@@ -226,8 +291,7 @@ export function build(scene) {
   // owl hollow: the owl dozes until you come close, then follows you with its head
   {
     const x = 0.55, y = 8.25, z = trunkFront(x, y);
-    B.add('sph', x, y, z - 0.05, 0.62, 0.8, 0.2, '#2A1A0E');
-    B.add('tor', x, y, z, 0.66, 0.86, 1.4, C.barkDark);
+    pocket(x, y, 0.3, 0.39, 0.08);
     k.ledge(x - 0.24, x + 0.24, y - 0.36, z + 0.1, 'wood');
     const owl = new THREE.Group(), head = new THREE.Group(), dark = '#8A6A48';
     const m = (c, p = owl, geo = GEO.sph) => k.mesh(geo, toon(c), p);
@@ -540,6 +604,7 @@ export function build(scene) {
     m.castShadow = m.receiveShadow = true;
     parent.add(m);
   }
+  buildScars();
 
   // =========================================================
   // SURROUNDINGS: meadow, hills, far trees, sun, clouds
