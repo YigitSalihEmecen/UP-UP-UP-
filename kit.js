@@ -299,18 +299,21 @@ export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', size = 
     kit.root.add(g);
     return { g, wl, wr, home: g.position.clone(), homeRot: g.rotation.y, fly: -1, v: new THREE.Vector3(), seed: Math.random() * 10 };
   });
+  const launch = (b, fromX) => {
+    b.fly = 0;
+    b.v.set((b.home.x > fromX ? 1 : -1) * (2 + Math.random() * 2), 2.5 + Math.random() * 2, 1 + Math.random() * 2);
+    b.g.rotation.set(0, Math.atan2(b.v.x, b.v.z), 0);
+    play('whoosh', { vol: 0.25, rate: 2.2 });
+  };
+  // startle every perched bird within r of (x, y); returns how many took off
+  birds.scare = (x, y, r) => birds.filter(b => b.fly < 0 && Math.hypot(x - b.home.x, y - b.home.y) < r).map(b => launch(b, x)).length;
   kit.anim((dt, t, rig) => {
     for (const b of birds) {
       if (b.fly < 0) {
         b.g.position.y = b.home.y + Math.abs(Math.sin(t * 3 + b.seed)) * 0.01;
         b.g.rotation.x = Math.max(0, Math.sin(t * 2.3 + b.seed * 5)) ** 12 * 0.6;
         b.g.rotation.y += (b.homeRot + Math.sin(Math.floor(t / 2.2 + b.seed) * 12.9898) * 1.2 - b.g.rotation.y) * Math.min(1, dt * 8);
-        if (rig && Math.hypot(rig.pos.x - b.home.x, rig.pos.y - b.home.y) < 1.7) {
-          b.fly = 0;
-          b.v.set((b.home.x > rig.pos.x ? 1 : -1) * (2 + Math.random() * 2), 2.5 + Math.random() * 2, 1 + Math.random() * 2);
-          b.g.rotation.set(0, Math.atan2(b.v.x, b.v.z), 0);
-          play('whoosh', { vol: 0.25, rate: 2.2 });
-        }
+        if (rig && Math.hypot(rig.pos.x - b.home.x, rig.pos.y - b.home.y) < 1.7) launch(b, rig.pos.x);
       } else if (b.fly < 6) {
         b.fly += dt;
         b.g.position.addScaledVector(b.v, dt);

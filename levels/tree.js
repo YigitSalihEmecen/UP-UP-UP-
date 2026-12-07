@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { makeKit, toon, canvasTex, rng, GEO, FONT, flock, drift, dropper, tubeGeo, mergeGeos } from '../kit.js';
-import { play, tweet, hoot, audioOut } from '../audio.js';
+import { play, tweet, hoot, chitter, audioOut } from '../audio.js';
 import { makeWind } from '../wind.js';
 
 const C = {
@@ -64,6 +64,8 @@ export function build(scene) {
     return best;
   };
   const knots = [];
+  // creatures register here to be startled by a grab, slip or fall near them: f(x, y, radius)
+  const startle = [], scare = (x, y, r) => startle.forEach(f => f(x, y, r));
   const knot = (x, y, s = 1, onLeader = null) => {
     const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02;
     B.add('sph', x, y - 0.05, z, 0.34 * s, 0.24 * s, 0.22 * s, C.barkDark);
@@ -208,11 +210,20 @@ export function build(scene) {
     const home = V(x, y - 0.1, z - 0.02);
     owl.position.copy(home);
     root.add(owl);
-    let lastHoot = -99, doze = 1;
+    let lastHoot = -99, doze = 1, hide = 0, duck = 0, wide = 0;
+    startle.push((sx, sy, r) => {
+      if (Math.hypot(sx - x, sy - y) > r) return;
+      if (hide <= 0 && k.time - lastHoot > 1.5) { lastHoot = k.time; hoot(0.16); }
+      hide = 2.5; wide = 4.5; doze = 0;
+    });
     k.anim((dt, t, rig) => {
       const near = rig ? Math.hypot(rig.pos.x - x, rig.pos.y - y) : 99;
-      doze += ((near < 5 ? 0 : 1) - doze) * Math.min(1, dt * 1.5);
-      const lid = Math.max((t % 4.3) < 0.14 ? 1 : 0, doze * 0.55);
+      hide -= dt; wide -= dt;
+      duck += ((hide > 0 ? 1 : 0) - duck) * Math.min(1, dt * (hide > 0 ? 14 : 2.5));
+      owl.position.set(home.x, home.y - 0.08 * duck, home.z - 0.42 * duck);
+      for (const e of eyes) e.scale.setScalar(0.085 * (wide > 0 ? 1.3 : 1));
+      doze += ((near < 5 || wide > 0 ? 0 : 1) - doze) * Math.min(1, dt * 1.5);
+      const lid = wide > 0 ? 0 : Math.max((t % 4.3) < 0.14 ? 1 : 0, doze * 0.55);
       for (const l of lids) { l.scale.set(0.095, 0.095 * Math.max(0.01, lid), 0.095); l.position.y = 0.005 + 0.0475 * (1 - lid); }
       let turn = rig && near < 9 ? THREE.MathUtils.clamp((rig.pos.x - x) * 0.5, -1.1, 1.1) : 0;
       if (near >= 5 && t % 11 > 9) turn = (Math.floor(t / 11) % 2 ? 1 : -1) * 1.9;
@@ -354,9 +365,14 @@ export function build(scene) {
     for (const s of [-1, 1]) { const e = m('#121212'); e.scale.setScalar(0.02); e.position.set(s * 0.028, 0.008, 0.04); }
     const beak = m('#F2A65A', GEO.cone8); beak.scale.set(0.02, 0.04, 0.02); beak.rotation.x = Math.PI / 2; beak.position.set(0, -0.006, 0.055);
     tit.position.set(x, y - 0.1, z + 0.2); root.add(tit);
-    let out = 0, wasOut = false;
+    let out = 0, wasOut = false, hide = 0;
+    startle.push((sx, sy, r) => {
+      if (Math.hypot(sx - x, sy - y) > r + 0.5) return;
+      if (out > 0.3) tweet(0.07);
+      hide = 4 + Math.random() * 2;
+    });
     k.anim((dt, t) => {
-      const want = (t + 2) % 7 < 3.4 ? 1 : 0;
+      const want = (hide -= dt) > 0 ? 0 : (t + 2) % 7 < 3.4 ? 1 : 0;
       out += (want - out) * Math.min(1, dt * (want ? 4 : 10));
       tit.position.z = z + 0.2 + 0.12 * out;
       tit.rotation.y = Math.sin(t * 2.6) * 0.7 * out;
@@ -384,9 +400,18 @@ export function build(scene) {
     tail.position.set(-0.13, 0.04, 0); body.add(tail);
     for (const [tx, ty, sx, sy] of [[-0.04, 0.06, 0.11, 0.15], [-0.07, 0.19, 0.12, 0.15], [-0.02, 0.3, 0.1, 0.11]]) { const p = m('#E0904F', tail); p.scale.set(sx, sy, 0.1); p.position.set(tx, ty, 0); }
     const br = rightBough, U0 = 0.12, U1 = 0.54, T = V();
-    const sqd = { u: 0.3, goal: 0.5, dir: 1, mode: 'run', timer: 0, speed: 0.12, sit: 0 };
+    const sqd = { u: 0.3, goal: 0.5, dir: 1, mode: 'run', timer: 0, speed: 0.12, sit: 0, alert: 0, from: 0 };
+    startle.push((sx, sy, r) => {
+      const q = sqd, p = br.curve.getPoint(q.u);
+      if (Math.hypot(sx - p.x, sy - p.y) > r + 0.4) return;
+      const end = [U0, U1].map(u => br.curve.getPoint(u)), far = Math.hypot(sx - end[0].x, sy - end[0].y) > Math.hypot(sx - end[1].x, sy - end[1].y) ? U0 : U1;
+      if (q.alert <= 0) chitter();
+      q.alert = 3.5; q.from = sx;
+      if (Math.abs(far - q.u) > 0.03) { q.goal = far; q.mode = 'run'; q.speed = 0.4; } else { q.mode = 'sit'; q.timer = 3.5; }
+    });
     k.anim((dt, t) => {
       const q = sqd;
+      q.alert -= dt;
       if (q.mode === 'sit') {
         if ((q.timer -= dt) <= 0) {
           q.goal = U0 + Math.random() * (U1 - U0);
@@ -396,10 +421,11 @@ export function build(scene) {
       } else {
         const step = Math.sign(q.goal - q.u) * q.speed * dt;
         q.dir = Math.sign(q.goal - q.u) || q.dir;
-        if (Math.abs(q.goal - q.u) <= Math.abs(step)) { q.u = q.goal; q.mode = 'sit'; q.timer = 1.2 + Math.random() * 2.5; } else q.u += step;
+        if (Math.abs(q.goal - q.u) <= Math.abs(step)) { q.u = q.goal; q.mode = 'sit'; q.timer = q.alert > 0 ? 3.5 : 1.2 + Math.random() * 2.5; } else q.u += step;
       }
       q.sit += ((q.mode === 'sit' ? 1 : 0) - q.sit) * Math.min(1, dt * 6);
-      const p = br.curve.getPoint(q.u), r = br.rad(q.u), run = 1 - q.sit, nibble = t % 4 < 2;
+      const p = br.curve.getPoint(q.u), r = br.rad(q.u), run = 1 - q.sit, nibble = t % 4 < 2 && q.alert <= 0;
+      if (q.alert > 0 && q.mode === 'sit') q.dir = q.from > p.x ? 1 : -1;
       br.curve.getTangent(q.u, T);
       sq.position.set(p.x, p.y + r + 0.16 + Math.abs(Math.sin(t * 18)) * 0.05 * run + q.sit * 0.05, p.z + r * 0.35);
       sq.rotation.z = Math.atan2(T.y, T.x);
@@ -408,7 +434,7 @@ export function build(scene) {
       legs.forEach((l, i) => { l.rotation.z = Math.sin(t * 18 + i * 1.6) * 0.7 * run; });
       head.rotation.z = q.sit * (nibble ? -0.5 + Math.sin(t * 16) * 0.08 : 0.1);
       head.rotation.y = q.sit * (nibble ? 0 : Math.sin(t * 1.7) * 0.6);
-      tail.rotation.z = 0.3 + Math.sin(t * 9) * 0.2 * run + q.sit * Math.sin(t * 3) ** 8 * 0.4;
+      tail.rotation.z = 0.3 + Math.sin(t * 9) * 0.2 * run + q.sit * Math.sin(t * (q.alert > 0 ? 11 : 3)) ** 8 * 0.4;
     });
   }
 
@@ -492,7 +518,7 @@ export function build(scene) {
   k.anim(dt => { for (const c of clouds) { c.position.x += dt * 0.5; if (c.position.x > 60) c.position.x = -60; } });
 
   // ---- life & events ----
-  flock(k, [perch(leftBough, 0.74), perch(leftBough, 0.85), perch(rightBough, 0.73), perch(midL, 0.7), perch(midR, 0.69), [3.9, TY + 3.54, -1.0]], { color: '#FF8A5B', wing: '#C2563A', size: 0.7 });
+  const birds = flock(k, [perch(leftBough, 0.74), perch(leftBough, 0.85), perch(rightBough, 0.73), perch(midL, 0.7), perch(midR, 0.69), [3.9, TY + 3.54, -1.0]], { color: '#FF8A5B', wing: '#C2563A', size: 0.7 });
   // butterflies wander over the flowers and among the leaves
   {
     const cols = ['#FFB0D0', '#FFE14D', '#7FD1FF', '#FF8A5B', '#C7B8FF'];
@@ -504,18 +530,68 @@ export function build(scene) {
         m.scale.set(0.14, 0.008, 0.12); m.position.x = s * 0.075; g.add(w); wings.push(w);
       }
       root.add(g);
-      return { g, wings, home: V(x, y, z), ph: i * 1.7 };
+      return { g, wings, home: V(x, y, z), ph: i * 1.7, off: V(), vel: V(), flee: 0 };
+    });
+    startle.push((sx, sy, r) => {
+      for (const f of flies) {
+        const p = f.g.position, d = Math.hypot(p.x - sx, p.y - sy);
+        if (d > r + 0.8) continue;
+        f.vel.set((p.x - sx) / (d + 0.1) * 2.5, 1.5 + Math.random(), 0.6 + Math.random() * 0.6); f.flee = 1.4;
+      }
     });
     k.anim((dt, t) => {
       for (const f of flies) {
         const a = t * 0.6 + f.ph;
-        f.g.position.set(f.home.x + Math.sin(a) * 0.9, f.home.y + Math.sin(a * 2.3) * 0.3 + Math.sin(t * 9 + f.ph) * 0.04, f.home.z + Math.sin(a * 1.3) * 0.4);
+        if ((f.flee -= dt) > 0) { f.off.addScaledVector(f.vel, dt); f.vel.multiplyScalar(1 - dt); } else f.off.multiplyScalar(1 - Math.min(1, dt * 0.4));
+        f.g.position.set(f.home.x + Math.sin(a) * 0.9, f.home.y + Math.sin(a * 2.3) * 0.3 + Math.sin(t * 9 + f.ph) * 0.04, f.home.z + Math.sin(a * 1.3) * 0.4).add(f.off);
         f.g.rotation.y = Math.atan2(Math.cos(a) * 0.9, Math.cos(a * 1.3) * 0.52);
-        const flap = Math.sin(t * 22 + f.ph) * 1.1;
+        const flap = Math.sin(t * (f.flee > 0 ? 40 : 22) + f.ph) * 1.1;
         f.wings[0].rotation.z = flap; f.wings[1].rotation.z = -flap;
       }
     });
   }
+  startle.push((x, y, r) => { if (birds.scare(x, y, r)) tweet(0.08); });
+  // a grab among the leaves shakes a few loose
+  const shed = (() => {
+    const N = 32, mesh = new THREE.InstancedMesh(GEO.box, toon(), N), ps = [], M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), E = new THREE.Euler(), S = V(), col = new THREE.Color();
+    for (let i = 0; i < N; i++) { ps.push({ p: V(), v: V(), life: 0, r: 0 }); mesh.setColorAt(i, col.set(C.leaf[i % 4])); mesh.setMatrixAt(i, M.makeScale(0, 0, 0)); }
+    root.add(mesh);
+    let next = 0;
+    k.anim((dt, t) => {
+      ps.forEach((o, i) => {
+        if (o.life <= 0) return;
+        o.life -= dt; o.r += dt * 5;
+        o.v.y = Math.max(o.v.y - 4 * dt, -0.7); o.v.x *= 1 - dt;
+        o.p.addScaledVector(o.v, dt); o.p.x += Math.sin(t * 3 + i) * 0.3 * dt;
+        const s = o.life > 0 ? 0.13 : 0;
+        mesh.setMatrixAt(i, M.compose(o.p, Qt.setFromEuler(E.set(o.r, o.r * 0.7, 0)), S.set(s, s * 0.6, 0.01)));
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+    });
+    return (x, y, z, n) => {
+      for (let j = 0; j < n; j++) {
+        const o = ps[next++ % N];
+        o.p.set(x + (Math.random() - 0.5) * 0.6, y + Math.random() * 0.4, z);
+        o.v.set((Math.random() - 0.5) * 1.5, 0.5 + Math.random(), 0.3 + Math.random() * 0.5);
+        o.life = 2.5 + Math.random(); o.r = Math.random() * 6;
+      }
+    };
+  })();
+  k.onEvent.grab = e => {
+    scare(e.x, e.y, 1.6);
+    if (leafSpots.some(l => Math.hypot(l.x - e.x, l.y - e.y) < l.k * 0.6 + 0.5)) shed(e.x, e.y, e.z + 0.2, 5);
+  };
+  // slipping or falling ("getting loose") startles everything nearby; a long fall startles more
+  let jolt = 0, loose = false;
+  k.onEvent.slip = k.onEvent.fail = () => { jolt = Math.max(jolt, 3); };
+  k.onEvent.splat = () => { jolt = 6; };
+  k.anim((dt, t, rig) => {
+    if (!rig) return;
+    const free = rig.gripCount === 0 && rig.vel.y < -4 && rig.pos.y > 1.5;
+    if (free && !loose) jolt = Math.max(jolt, 6);
+    loose = free || (loose && rig.gripCount === 0);
+    if (jolt) { scare(rig.pos.x, rig.pos.y, jolt); jolt = 0; }
+  });
   drift(k, { count: 60, colors: ['#7FD36B', '#F2B84B', '#E8763A', '#3BB273'], area: [-9, 9, 0, 38], size: 0.14, fall: 0.5, wind: gustAt });
   let nextTweet = 3;
   k.anim((dt, t, rig) => { if (rig && t > nextTweet) { nextTweet = t + 2 + Math.random() * 5; if (rig.pos.y > 12) tweet(0.04); } });
