@@ -113,19 +113,30 @@ export function build(scene) {
     branches.push(br);
     return br;
   }
-  // leaf puffs (static or riding a mover)
-  function leaves(x, y, z, s, mv = null) {
-    const b = mv ? mv.batch : B;
-    const col = C.leaf[Math.floor(rand() * C.leaf.length)];
-    b.add('ico', x, y, z, s * 1.2, s, s, col, [rand(), rand(), rand()]);
-    b.add('ico', x + s * 0.5, y - s * 0.2, z + 0.1, s * 0.8, s * 0.7, s * 0.7, C.leaf[(Math.floor(rand() * 4))], [rand(), rand(), 0]);
-  }
-  const tipLeaves = (br, n = 3, s = 0.7, z = -0.3) => {
+  // leaf clusters grow from the branch itself: each puff sits behind and just above a point on the branch, close
+  // enough that the branch runs through it, so every puff touches bark and sways with its branch
+  const leafSpots = [];
+  const leafCol = () => C.leaf[Math.floor(rand() * C.leaf.length)];
+  function foliage(br, n = 3, s = 0.8, from = 0.55) {
+    const b = br.mv ? br.mv.batch : B;
     for (let i = 0; i < n; i++) {
-      const p = br.curve.getPoint(0.55 + 0.45 * (i / Math.max(1, n - 1)));
-      leaves(p.x + (rand() - 0.5) * 0.6, p.y + 0.35 + rand() * 0.4, z - rand() * 0.6, s * (0.8 + rand() * 0.5), br.mv);
+      const u = from + (1 - from) * i / Math.max(1, n - 1), k = s * (0.8 + rand() * 0.45);
+      const T = br.curve.getTangent(u), S = T.clone().cross(V(0, 1, 0)).normalize();
+      if (Math.abs(S.z) > 0.5) S.multiplyScalar(-Math.sign(S.z)); else if (i % 2) S.negate();
+      const c = br.curve.getPoint(u).addScaledVector(S, (0.2 + rand() * 0.14) * k).add(V(0, (rand() * 0.3 - 0.05) * k, 0))
+        .addScaledVector(T, i === n - 1 ? 0.12 * k : 0);
+      b.add('ico', c.x, c.y, c.z, k * 1.2, k, k, leafCol(), [rand(), rand(), rand()]);
+      b.add('ico', c.x + T.x * 0.45 * k, c.y + T.y * 0.45 * k - 0.08 * k, c.z + T.z * 0.45 * k + 0.06 * k, k * 0.8, k * 0.7, k * 0.7, leafCol(), [rand(), rand(), 0]);
+      leafSpots.push({ x: c.x, y: c.y, k });
     }
-  };
+  }
+  // the crown's mass: leafy twigs off the back and sides of a stem, behind the climbing plane
+  function twig(P, Rp, phi, len, rise, s) {
+    const d = V(Math.sin(phi), 0, Math.cos(phi)), r0 = Math.min(0.3, Rp * 0.38);
+    const A = P.clone().addScaledVector(d, Rp - 0.6 * r0);
+    const at = f => A.clone().addScaledVector(d, len * f).add(V(0, rise * len * f * (1.15 - 0.3 * f), 0)).toArray();
+    foliage(branch(A.toArray(), at(0.5), at(1), r0, 0.06, { noHold: true, noCap: true, seg: 8, rings: 20 }), 5, s, 0.3);
+  }
 
   // =========================================================
   // ROOTS (0–3)
@@ -270,7 +281,7 @@ export function build(scene) {
   const rightBough = branch([0.5, 16.7, 0], [3.6, 17.9, 0.15], [7.2, 18.8, 0.1], 0.5, 0.16);
   branch([0.3, 15.0, 0], [1.6, 15.5, 0.1], [2.8, 16.0, 0.05], 0.24, 0.1);
   branch([-0.2, 18.6, 0], [-1.6, 19.4, 0.1], [-2.6, 20.4, 0.05], 0.22, 0.09);
-  tipLeaves(leftBough, 4, 0.9, -0.6); tipLeaves(rightBough, 4, 0.9, -0.6);
+  foliage(leftBough, 4, 0.95); foliage(rightBough, 4, 0.95);
   // rope swing hanging off the left bough
   {
     const sx = -4.2, sy = 16.05;
@@ -291,7 +302,7 @@ export function build(scene) {
   // =========================================================
   const rightLeader = branch([0.5, 20.3, -0.3], [2.9, 25.5, -0.2], [4.3, 31.0, -0.3], 0.85, 0.3, { noHold: true });
   rightLeader.curve.getPoints(40).forEach((p, i) => stems.push({ p, r: lerp(0.85, 0.3, i / 40) }));
-  tipLeaves(rightLeader, 4, 1.0, -0.5);
+  foliage(rightLeader, 5, 1.1, 0.5);
   // crotch where it splits: a long burl to stand on
   B.add('sph', 0.1, 20.62, 0.0, 0.8, 0.2, 0.28, C.barkDark);
   B.add('sph', 0.1, 20.6, 0.05, 0.5, 0.1, 0.14, '#3E2716');
@@ -306,7 +317,7 @@ export function build(scene) {
   fungus(-0.95, 25.15, 0.4, '#F4E3C1', leaderFront);
   const midL = branch([-1.2, 23.4, 0], [-3.2, 24.0, 0.1], [-5.6, 25.3, 0.0], 0.3, 0.12);
   const midR = branch([2.3, 24.4, 0], [3.9, 24.6, 0.1], [5.8, 25.6, 0.0], 0.26, 0.1);
-  tipLeaves(midL, 3, 0.8, -0.5); tipLeaves(midR, 3, 0.8, -0.5);
+  foliage(midL, 3, 0.85); foliage(midR, 3, 0.85);
   // birdhouse nailed to the leader
   {
     const x = -1.25, y = 26.9, z = leaderFront(x, y);
@@ -344,7 +355,7 @@ export function build(scene) {
     branch([-1.9, 33.0, 0], [-3.4, 33.9, 0.1], [-5.0, 35.0, 0.0], 0.18, 0.07, { sway: 0.05 }),
     branch([-1.6, 34.8, 0], [-0.4, 35.6, 0.1], [0.8, 36.6, 0.0], 0.16, 0.06, { sway: 0.05 }),
   ];
-  sway.forEach(b => tipLeaves(b, 4, 0.75, -0.4));
+  sway.forEach(b => foliage(b, 4, 0.8, 0.45));
   // dead branch: grey, cracked, crumbles once touched
   {
     const x1 = -2.05, y1 = 31.4, x2 = -3.6, y2 = 31.75;
@@ -355,14 +366,16 @@ export function build(scene) {
     const grp = new THREE.Group(); grp.add(g); root.add(grp);
     k.looseMesh(h, grp);
   }
-  // big canopy puffs behind and around (not in front of the route)
+  // the crown: leafy twigs off the back of both leaders (never toward the route)
   const cr = rng(31);
-  for (let i = 0; i < 70; i++) {
-    const a = cr() * Math.PI * 2, d = Math.sqrt(cr());
-    const x = -0.8 + Math.cos(a) * d * 8.5, y = 31 + Math.sin(a) * d * 6.5;
-    leaves(x, y, -1.6 - cr() * 3, 1.2 + cr() * 1.4);
-  }
-  for (let i = 0; i < 18; i++) leaves(-8 + cr() * 16, 17 + cr() * 10, -2.5 - cr() * 2, 1.4 + cr());
+  [17.5, 19, 20.5, 22, 23.5, 25, 26.5, 28, 29.5, 31, 32.5, 34, 35.5].forEach((y, i) => {
+    const s = i % 2 ? 1 : -1, low = THREE.MathUtils.clamp((30 - y) / 12, 0, 1);
+    twig(V(AX(y), y, AZ(y)), R(y), Math.PI + s * (0.35 + cr() * 0.9), 3 + cr() * 1.8 + low, 0.35 + cr() * 0.45, 1.35 + cr() * 0.5 + low * 0.3);
+  });
+  [0.3, 0.45, 0.6, 0.75, 0.9].forEach((u, i) => {
+    const s = i % 2 ? 1 : -1;
+    twig(rightLeader.curve.getPoint(u), lerp(0.85, 0.3, u), Math.PI - s * (0.3 + cr() * 0.8), 2.4 + cr() * 1.6, 0.4 + cr() * 0.4, 1.3 + cr() * 0.5);
+  });
 
   // =========================================================
   // CROWN (34–38): the summit flag
@@ -374,7 +387,8 @@ export function build(scene) {
   k.anim((dt, t) => { pennant.rotation.y = Math.sin(t * 5) * 0.3 + gustAt(t) * 0.5; });
   B.add('box', LX(topY), topY + 0.12, LZ(topY) + 0.32, 0.9, 0.08, 0.08, C.woodDark);
   const finish = k.ledge(LX(topY) - 0.42, LX(topY) + 0.42, topY + 0.16, LZ(topY) + 0.38, 'wood', { kind: 'finish' });
-  for (let i = 0; i < 8; i++) leaves(LX(topY) + (cr() - 0.5) * 3, topY - 1 + cr() * 1.5, -0.8 - cr(), 0.7 + cr() * 0.5);
+  for (const [y, phi] of [[36.6, 2.4], [37.2, -2.3]]) twig(V(AX(y), y, AZ(y)), R(y), phi, 1.5, 0.9, 0.95);
+  foliage({ curve: new THREE.CatmullRomCurve3([35.6, 36.9, 38.1].map(y => V(AX(y), y, AZ(y)))), mv: null }, 3, 0.9, 0.4);
 
   // ---- merge the bark tubes per parent: one draw call each ----
   for (const m of k.movers) m.batch.build();
