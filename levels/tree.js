@@ -48,7 +48,7 @@ export function build(scene) {
     for (let i = 0; i < ys.length - 1; i++)
       k.solidCap(AX(ys[i]), ys[i], AX(ys[i + 1]), ys[i + 1], (R(ys[i]) + R(ys[i + 1])) / 2, (AZ(ys[i]) + AZ(ys[i + 1])) / 2);
   }
-  // branches are sunk into their stem near the base (front flush with the bark) and run on straight inside it
+  // branches lie along the front of their stem; their tubes start deep inside it
   const stems = []; // extra stems besides the main one: { p, r } samples
   const stemFront = (x, y) => {
     const dx = x - AX(y);
@@ -56,13 +56,13 @@ export function build(scene) {
     for (const s of stems) if (Math.abs(s.p.y - y) < 0.35 && Math.abs(x - s.p.x) < s.r) f = Math.max(f ?? -9, s.p.z + Math.sqrt(s.r ** 2 - (x - s.p.x) ** 2));
     return f;
   };
-  const deepIn = (P, r) => Math.abs(P.x - AX(P.y)) <= R(P.y) - r - 0.12 || stems.some(s => Math.abs(s.p.y - P.y) < 0.35 && Math.abs(P.x - s.p.x) <= s.r - r - 0.08);
-  // where the tube may start: as far back along the branch as stays inside the stem
-  const baseFor = (A, tan, r) => {
-    for (const L of [2.2, 1.6, 1.1, 0.6]) { const P = A.clone().addScaledVector(tan, -r * L); if (deepIn(P, r)) return sink(P, r * 1.4 + 0.12); }
-    return A.clone();
-  };
   const sink = (P, r) => { const f = stemFront(P.x, P.y); if (f !== null) P.z = Math.min(P.z, f - r); return P; };
+  // the stem a point grows out of: the main stem's axis or the nearest sample of another stem
+  const axisNear = P => {
+    let best = { p: V(AX(P.y), P.y, AZ(P.y)), r: R(P.y) }, bd = P.distanceTo(best.p) / best.r;
+    for (const s of stems) { const d = P.distanceTo(s.p) / s.r; if (d < bd) { bd = d; best = s; } }
+    return best;
+  };
   const knots = [];
   const knot = (x, y, s = 1, onLeader = null) => {
     const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02;
@@ -83,23 +83,33 @@ export function build(scene) {
     const mv = o.sway ? k.mover(a[0], a[1], t => o.sway * (0.35 * Math.sin(1.3 * t + a[0]) + 0.22 * Math.sin(2.9 * t + a[1]) + 1.6 * gustAt(t) * (1 + 0.3 * Math.sin(7 * t)))) : null;
     const off = mv ? [mv.px, mv.py] : [0, 0];
     const curve = new THREE.CatmullRomCurve3([sink(V(...a), r0 * (o.sink ?? 0.6)), V(...c), V(...b)]);
-    const base = baseFor(curve.getPoint(0), curve.getTangent(0), r0);
-    const L = curve.getLength(), tA = base.distanceTo(curve.getPoint(0)) / (base.distanceTo(curve.getPoint(0)) + L);
-    const pts = [base, ...curve.getPoints(6)].map(p => p.clone().sub(V(off[0], off[1], 0)));
-    const rad = t => { const u = Math.max(0, (t - tA) / (1 - tA)); return lerp(r0, r1, u) * (u > 0.88 ? lerp(1, 0.6, (u - 0.88) / 0.12) : 1); };
-    addGeo(tubeGeo(pts, rad, { seg: 12, noise: 0.1, rand, rings: 40 }), mv ? mv.group : root);
+    // the tube runs on into the parent stem along its own direction, and near the bark it widens into a collar
+    // while sinking deeper, so it grows out of the stem instead of sitting on it
+    const A = curve.getPoint(0), L = curve.getLength(), par = axisNear(A), flare = o.flare ?? 0.4;
+    const collar = s => 1 - sm(0, 2.6 * r0, s), inward = par.p.clone().sub(A).setY(0);
+    if (inward.lengthSq() < 1e-6) inward.set(0, 0, -1); else inward.normalize();
+    const Q = A.clone().addScaledVector(curve.getTangent(0), -1.4 * r0).addScaledVector(inward, 1.1 * r0);
+    if (Q.distanceTo(par.p) > par.r - r0 * 0.6) Q.lerp(par.p, 0.6);
+    const tA = Q.distanceTo(A) / (Q.distanceTo(A) + L);
+    const rad = u => {
+      const v = THREE.MathUtils.clamp(u, 0, 1), r = lerp(r0, r1, v) * (v > 0.88 ? lerp(1, 0.6, (v - 0.88) / 0.12) : 1);
+      return r * (1 + flare * collar(u * L)) * (u < 0 ? 1 + 0.5 * u * (1 - tA) / tA : 1);
+    };
+    const pts = [Q, ...Array.from({ length: 17 }, (_, i) => curve.getPoint(i / 16).addScaledVector(inward, 0.5 * r0 * collar(i / 16 * L)))]
+      .map(p => p.sub(V(off[0], off[1], 0)));
+    addGeo(tubeGeo(pts, t => rad((t - tA) / (1 - tA)), { seg: o.seg ?? 12, noise: 0.1, rand, rings: o.rings ?? 40 }), mv ? mv.group : root);
     const n = Math.max(1, Math.round(curve.getLength() / 0.9));
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n && !(o.noHold && o.noCap); i++) {
       const t0 = i / n, t1 = (i + 1) / n;
       const p0 = curve.getPoint(t0), p1 = curve.getPoint(t1);
-      const r = THREE.MathUtils.lerp(r0, r1, (t0 + t1) / 2);
+      const r = lerp(r0, r1, (t0 + t1) / 2);
       const steep = Math.abs(p1.y - p0.y) > Math.abs(p1.x - p0.x) * 1.6;
       const lift = steep ? 0 : r * 0.85;
       const hz = (p0.z + p1.z) / 2 + r * (steep ? 1 : 0.55), hf = stemFront((p0.x + p1.x) / 2, (p0.y + p1.y) / 2 + lift);
       if (!o.noHold && (hf === null || hz > hf - 0.05)) k.hold(p0.x, p0.y + lift, p1.x, p1.y + lift, (p0.z + p1.z) / 2 + r * (steep ? 1 : 0.55), o.mat ?? 'wood', { mover: mv, kind: o.kind });
-      if (!mv) k.solidCap(p0.x, p0.y, p1.x, p1.y, r, (p0.z + p1.z) / 2);
+      if (!mv && !o.noCap) k.solidCap(p0.x, p0.y, p1.x, p1.y, r, (p0.z + p1.z) / 2);
     }
-    const br = { curve, mv, r0, r1, base };
+    const br = { curve, mv, r0, r1, rad };
     branches.push(br);
     return br;
   }
@@ -328,7 +338,7 @@ export function build(scene) {
   // dead branch: grey, cracked, crumbles once touched
   {
     const x1 = -2.05, y1 = 31.4, x2 = -3.6, y2 = 31.75;
-    const A = sink(V(x1, y1, 0.05), 0.15), stub = baseFor(A, V(x2 - x1, y2 - y1, 0).normalize(), 0.14);
+    const A = sink(V(x1, y1, 0.05), 0.15), stub = A.clone().lerp(axisNear(A).p, 0.5);
     const g = new THREE.Mesh(tubeGeo([stub, A, V((x1 + x2) / 2, y1 + 0.15, 0.1), V(x2, y2, 0.1)], t => lerp(0.14, 0.05, t), { seg: 8 }), toon('#9A9187'));
     g.castShadow = true;
     const h = k.hold(x1, y1 + 0.12, x2, y2 + 0.06, 0.18, 'wood', { kind: 'loose' });
