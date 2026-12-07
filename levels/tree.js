@@ -81,32 +81,52 @@ export function build(scene) {
   // textured with the stem's own uvs at their edge and faded out there, so they melt into the bark
   const scars = [];
   const hash = (x, y) => rng(Math.floor(x * 1000 + y * 7919));
-  // an irregular hole with a swollen lip of callus bark round it
+  // scar colours multiply the bark texture: dark cavity, a mid inner wall, pale exposed sapwood
+  const DARK = [0.05, 0.035, 0.02], WALL = [0.7, 0.6, 0.5], SAP = [1.42, 1.69, 2.0];
+  const mix = (a, b, t) => a.map((v, m) => lerp(v, b[m], t)), grey = g => [g, g, g];
+  // an irregular hole: a lumpy callus lip, a ring of pale sapwood where the bark ends, an inner wall lit from
+  // above (bright low, shadowed under the top lip) going dark deep inside, and hairline splits running off it
   const pocket = (cx, cy, rx, ry, lip) => {
-    const r = hash(cx, cy), ph = [r() * 6.3, r() * 6.3, r() * 6.3], qs = [0, 0.35, 0.65, 0.85, 0.95, 1, 1.06, 1.13, 1.2, 1.28, 1.38, 1.5, 1.65], segs = 40;
-    scars.push({ x: cx, y: cy, ext: Math.max(rx, ry) * 2.2, rows: qs.length, cols: segs + 1, sample: (i, j) => {
-      const q = qs[i], th = j / segs * Math.PI * 2, n = 1 + 0.17 * Math.sin(2 * th + ph[0]) + 0.11 * Math.sin(3 * th + ph[1]) + 0.06 * Math.sin(5 * th + ph[2]);
-      const lit = sm(0.2, 0.95, q) * (0.3 + 0.45 * Math.max(0, -Math.sin(th)));
-      return [cx + Math.cos(th) * rx * n * q, cy + Math.sin(th) * ry * n * q, lip * Math.exp(-(((q - 1.12) / 0.11) ** 2)),
-        1 - sm(0.84, 1.02, q), lit, 1 - sm(1.28, 1.65, q), th / Math.PI * 0.6, q * ry * n * 2, 1 - sm(0.85, 1, q) + sm(1.2, 1.7, q)];
+    const r = hash(cx, cy), ph = Array.from({ length: 5 }, () => r() * 6.3), segs = 48;
+    const qs = [0, 0.25, 0.5, 0.68, 0.8, 0.88, 0.92, 0.95, 0.98, 1, 1.03, 1.07, 1.11, 1.16, 1.22, 1.3, 1.4, 1.52, 1.65];
+    const edge = th => 1 + 0.17 * Math.sin(2 * th + ph[0]) + 0.11 * Math.sin(3 * th + ph[1]) + 0.06 * Math.sin(5 * th + ph[2]);
+    scars.push({ x: cx, y: cy, ext: Math.max(rx, ry) * 2.2 + 0.45, rows: qs.length, cols: segs + 1, sample: (i, j) => {
+      const q = qs[i], th = j / segs * Math.PI * 2, n = edge(th), low = (1 - Math.sin(th)) / 2;
+      const bump = 1 + 0.3 * Math.sin(6 * th + ph[3]) + 0.15 * Math.sin(11 * th + ph[4]), G = Math.exp(-(((q - 1.12) / 0.11) ** 2));
+      const wall = mix(DARK, WALL.map(v => v * (0.85 + 0.15 * Math.sin(th * 9 + ph[3]))), sm(0.25, 0.92, q) * lerp(0.25, 1, low));
+      let c = q < 1 ? wall : grey(1 + 0.14 * Math.exp(-(((q - 1.1) / 0.06) ** 2)) * (0.4 + low));
+      c = mix(c, SAP.map(v => v * lerp(0.4, 1, low)), Math.exp(-(((q - 0.955) / 0.035) ** 2)));
+      return [cx + Math.cos(th) * rx * n * q, cy + Math.sin(th) * ry * n * q, lip * G * bump, c, q < 1.1 ? 1 : Math.min(1, 1.5 * G),
+        th / Math.PI * 0.6, q * ry * n * 2, 1 - sm(0.85, 1, q) + sm(1.2, 1.7, q)];
     } });
+    for (const th of [Math.PI / 2 + (r() - 0.5) * 0.8, -Math.PI / 2 + (r() - 0.5) * 0.8]) {
+      const R0 = 1.3 * (Math.abs(Math.cos(th)) * rx + Math.abs(Math.sin(th)) * ry) * edge(th), len = 0.9 * ry;
+      crack(cx + Math.cos(th) * (R0 + len / 2), cy + Math.sin(th) * (R0 + len / 2), th, len, ry * 0.9, false);
+    }
   };
-  // a lens-shaped split that wanders a little, its lips curled up out of the bark
-  const crack = (cx, cy, a, len, s) => {
+  // a lens-shaped split that wanders a little: lips curled up out of the bark, pale sapwood walls (the one facing
+  // the light brighter) closing to a dark seam; main cracks branch into a couple of finer splits
+  function crack(cx, cy, a, len, s, branch = true) {
     const r = hash(cx, cy), p1 = r() * 6.3, p2 = r() * 6.3, d = V(Math.cos(a), Math.sin(a), 0), nr = V(-d.y, d.x, 0);
     const us = Array.from({ length: 44 }, (_, j) => lerp(-len / 2 - 0.15 * s, len / 2 + 0.15 * s, j / 43));
     const vs = Array.from({ length: 27 }, (_, k) => Math.sign(k - 13) * 0.18 * s * (Math.abs(k - 13) / 13) ** 1.7);
-    scars.push({ x: cx, y: cy, ext: len, rows: us.length, cols: vs.length, sample: (i, j) => {
+    const lipH = 0.04 * s, litSide = nr.y + nr.x * 0.3 > 0 ? 1 : -1;
+    scars.push({ x: cx, y: cy, ext: len / 2 + 0.2 * s + 0.45, rows: us.length, cols: vs.length, sample: (i, j) => {
       const u = us[i], v = vs[j], f = Math.max(0, 1 - (2 * u / len) ** 2), c = 0.022 * s * Math.sin(u / len * 9.4 + p1) + 0.012 * s * Math.sin(u / len * 21 + p2);
-      const e = Math.abs(u) <= len / 2 ? Math.abs(v) - 0.07 * s * f ** 0.65 : Math.hypot(Math.abs(u) - len / 2, v);
+      const w = 0.07 * s * f ** 0.65, e = Math.abs(u) <= len / 2 ? Math.abs(v) - w : Math.hypot(Math.abs(u) - len / 2, v);
       const x = cx + d.x * u + nr.x * (v + c * f), y = cy + d.y * u + nr.y * (v + c * f);
-      return [x, y, 0.04 * s * Math.exp(-(((e - 0.026 * s) / (0.024 * s)) ** 2)) * f ** 0.5, 1 - sm(-0.012 * s, 0.004 * s, e), 0, 1 - sm(0.06 * s, 0.16 * s, e), 0, 0, 1];
+      const lift = lipH * Math.exp(-(((e - 0.026 * s) / (0.024 * s)) ** 2)) * f ** 0.5;
+      const col = e < 0 ? mix(SAP.map(m => m * (Math.sign(v) === litSide ? 1 : 0.45)), DARK, sm(0.15, 0.7, -e / Math.max(w, 1e-4))) : grey(1 + 0.1 * lift / lipH);
+      return [x, y, lift, col, e < 0 ? 1 : Math.min(1, 1.6 * lift / lipH), 0, 0, 1];
     } });
-  };
+    if (branch) for (const [k, turn] of [[-0.22, 0.6 + r() * 0.3], [0.28, -0.6 - r() * 0.3]]) {
+      const b = a + turn * (r() < 0.5 ? 1 : -1), bl = len * (0.3 + r() * 0.12), px = cx + d.x * k * len, py = cy + d.y * k * len;
+      crack(px + Math.cos(b) * (bl / 2 - 0.02), py + Math.sin(b) * (bl / 2 - 0.02), b, bl, s * 0.45, false);
+    }
+  }
   function buildScars() {
     const P = stemGeo.attributes.position, UV = stemGeo.attributes.uv, I = stemGeo.index.array;
     const ray = new THREE.Ray(V(), V(0, 0, -1)), hit = V(), bc = V(), pos = [], col = [], uv = [], idx = [];
-    const dark = [0.06, 0.04, 0.025], wood = [0.5, 0.35, 0.22];
     for (const sc of scars) {
       const near = [];
       for (let i = 0; i < I.length; i += 3) {
@@ -116,7 +136,7 @@ export function build(scene) {
       }
       const base = pos.length / 3;
       for (let i = 0; i < sc.rows; i++) for (let j = 0; j < sc.cols; j++) {
-        const [x, y, lift, inside, lit, alpha, su, sv, w] = sc.sample(i, j);
+        const [x, y, lift, tint, alpha, su, sv, w] = sc.sample(i, j);
         ray.origin.set(x, y, 50);
         let z = -1e9, tu = 0, tv = 0;
         for (const [a, b, c, ua, ub, uc] of near) if (ray.intersectTriangle(a, b, c, false, hit) && hit.z > z) {
@@ -125,7 +145,6 @@ export function build(scene) {
         }
         if (z === -1e9) z = trunkFront(x, y);
         pos.push(x, y, z + 0.004 + lift);
-        const tint = dark.map((dk, m) => lerp(1, lerp(dk, wood[m], lit), inside));
         col.push(...tint, alpha);
         uv.push(lerp(su, tu, w), lerp(sv, tv, w));
       }
