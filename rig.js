@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon } from './kit.js';
+import { toon, mergeGeos, tubeGeo } from './kit.js';
 
 // Clockwise as seen on screen (we look at the climber's back): L.ARM → R.ARM → R.LEG → L.LEG
 export const LIMBS = [
@@ -342,99 +342,113 @@ export class Climber {
   }
 
   // --- visuals ---
+  // Every part is baked into a few vertex-coloured meshes: torso, head, pom, and per limb two segments plus a hand or shoe.
   build(scene) {
     const g = this.group = new THREE.Group();
     scene.add(g);
-    const suit = '#F4F0E6', ink = '#1C1C1C', skin = '#E9B48F';
+    const mat = toon('#ffffff', { vertexColors: true });
+    const mesh = (list, parent) => { const m = new THREE.Mesh(bake(list), mat); m.castShadow = true; parent.add(m); return m; };
     const torso = this.torso = new THREE.Group();
     g.add(torso);
-    const mesh = (geo, color, parent = torso) => { const m = new THREE.Mesh(geo, toon(color)); m.castShadow = true; parent.add(m); return m; };
-    const chest = mesh(new THREE.CapsuleGeometry(0.16, 0.16, 6, 16), suit);
-    chest.scale.set(1.3, 1, 0.8); chest.position.y = 0.12;
-    const pelvis = mesh(new THREE.CapsuleGeometry(0.13, 0.06, 6, 14), suit);
-    pelvis.scale.set(1.25, 1, 0.85); pelvis.position.y = -0.2;
-    const belt = mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.05, 20), ink);
-    belt.scale.set(1.18, 1, 0.82); belt.position.y = -0.12;
-    const bag = mesh(new THREE.CylinderGeometry(0.07, 0.06, 0.13, 14), '#18A999');
-    bag.position.set(0.05, -0.2, 0.15);
-    const bagRim = mesh(new THREE.TorusGeometry(0.07, 0.015, 6, 16), '#FFFFFF');
-    bagRim.rotation.x = Math.PI / 2; bagRim.position.set(0.05, -0.135, 0.15);
-    this.buildPack(torso, mesh, ink);
-    mesh(new THREE.CylinderGeometry(0.05, 0.055, 0.1, 10), skin).position.y = 0.36;
+    mesh(this.buildBody(), torso);
     const head = this.head = new THREE.Group();
     head.position.y = 0.5;
     torso.add(head);
-    mesh(new THREE.SphereGeometry(0.12, 20, 16), skin, head);
-    const beanie = mesh(new THREE.SphereGeometry(0.128, 20, 12, 0, Math.PI * 2, 0, Math.PI * 0.55), ink, head);
-    beanie.position.y = 0.012;
-    mesh(new THREE.CylinderGeometry(0.133, 0.133, 0.055, 20), '#FFFFFF', head).position.y = 0.03;
-    const pom = this.pom = mesh(new THREE.SphereGeometry(0.045, 12, 10), '#FFFFFF', head);
-    pom.position.y = 0.15;
-    for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(0.03, 8, 8), skin, head).position.set(s * 0.118, -0.01, 0);
-    for (const l of this.limbs) {
-      const j = mesh(new THREE.SphereGeometry(l.arm ? 0.07 : 0.085, 12, 10), l.arm ? l.color : suit);
-      j.position.set(l.root[0], l.root[1], 0.02);
-    }
+    mesh(buildHead(), head);
+    const pom = [];
+    part(pom, new THREE.IcosahedronGeometry(0.047, 1), GLOVE);
+    this.pom = mesh(pom, head);
+    this.pom.position.y = 0.162;
 
     for (const l of this.limbs) {
-      const { a, b } = l.p, r = l.arm ? 0.055 : 0.07;
-      const darker = new THREE.Color(l.color).multiplyScalar(0.8);
-      l.upper = mesh(new THREE.CapsuleGeometry(r, a - r, 4, 12), l.color, g);
-      l.lower = mesh(new THREE.CapsuleGeometry(r * 0.88, b - r, 4, 12), '#' + darker.getHexString(), g);
-      l.jointM = mesh(new THREE.SphereGeometry(r * 1.02, 12, 10), l.color, g);
-      l.hand = new THREE.Group(); g.add(l.hand);
+      const { a, b } = l.p, dark = shade(l.color, 0.8), deep = shade(l.color, 0.62);
+      const up = [], lo = [];
       if (l.arm) {
-        const palm = mesh(new THREE.SphereGeometry(0.06, 14, 12), '#FFFFFF', l.hand);
-        palm.scale.set(1, 1.1, 0.72); palm.position.y = 0.05;
-        l.fingers = mesh(new THREE.CapsuleGeometry(0.034, 0.07, 4, 8), '#FFFFFF', l.hand);
-        l.fingers.rotation.z = Math.PI / 2; l.fingers.position.set(0, 0.1, -0.01);
-        const thumb = mesh(new THREE.CapsuleGeometry(0.022, 0.04, 4, 8), '#FFFFFF', l.hand);
-        thumb.position.set(-l.side * 0.055, 0.04, 0.02); thumb.rotation.z = l.side * 0.7;
-        mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.035, 12), l.color, l.hand).position.y = -0.005;
-      } else this.buildShoe(l, mesh, darker);
+        part(up, taper(a, 0.06, 0.05), l.color);
+        part(up, blob(0.03, 0.036, 0.01, 2.4), deep, [0, a - 0.004, 0.044]);
+        part(lo, taper(b, 0.046, 0.04), dark);
+      } else {
+        part(up, taper(a, 0.08, 0.062), l.color);
+        part(up, new THREE.CylinderGeometry(0.084, 0.087, 0.08, 18), SUIT, [0, 0.04, 0]);
+        part(up, new THREE.TorusGeometry(0.08, 0.011, 6, 18), INK, [0, 0.096, 0], [Math.PI / 2, 0, 0]);
+        part(up, blob(0.044, 0.05, 0.018, 2.6), deep, [0, a - 0.008, 0.05]);
+        part(lo, taper(b, 0.058, 0.046), dark);
+      }
+      l.upper = mesh(up, g);
+      l.lower = mesh(lo, g);
+      l.hand = new THREE.Group();
+      g.add(l.hand);
+      if (l.arm) {
+        mesh(buildGlove(l), l.hand);
+        const f = [];
+        for (const x of [-0.033, -0.011, 0.011, 0.033]) part(f, taper(0.04 - Math.abs(x) * 0.3, 0.0165, 0.015, 7, 3), GLOVE, [x, 0, 0]);
+        l.fingers = mesh(f, l.hand);
+      } else {
+        const shoe = mesh(buildShoe(l), l.hand);
+        shoe.rotation.y = -l.side * 0.25;
+      }
     }
   }
 
-  // a small rounded climbing pack, worn high between the shoulder blades
-  buildPack(torso, mesh, ink) {
-    const main = '#F5B83D', deep = '#D98E1F', pack = new THREE.Group();
-    pack.position.set(0, 0.1, 0.2);
-    torso.add(pack);
-    const body = mesh(new THREE.CapsuleGeometry(0.12, 0.12, 8, 20), main, pack);
-    body.scale.set(1.05, 1, 0.62);
-    const lid = mesh(new THREE.SphereGeometry(0.128, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), deep, pack);
-    lid.scale.set(1.12, 0.55, 0.68); lid.position.y = 0.125;
-    const pocket = mesh(new THREE.CapsuleGeometry(0.07, 0.05, 6, 16), deep, pack);
-    pocket.scale.set(1.2, 1, 0.42); pocket.position.set(0, -0.065, 0.07);
+  buildBody() {
+    const t = [];
+    part(t, new THREE.LatheGeometry(PROFILE, 24), SUIT, [0, 0, 0], [0, 0, 0], [SX, 1, SZ]);
+    part(t, new THREE.CylinderGeometry(0.046, 0.05, 0.14, 14), SKIN, [0, 0.4, 0]);
+    part(t, new THREE.TorusGeometry(0.056, 0.014, 6, 18), SEAM, [0, 0.352, 0], [Math.PI / 2, 0, 0]);
+    for (const l of this.limbs) {
+      if (l.arm) part(t, new THREE.SphereGeometry(0.074, 16, 10), l.color, [l.root[0], l.root[1], 0.02]);
+      else part(t, new THREE.SphereGeometry(0.088, 16, 10), SUIT, [l.root[0], l.root[1], 0]);
+    }
+    // harness: waist belt hugging the torso, front buckle, a carabiner racked on each side
+    part(t, band(-0.155, -0.085, 0.012), INK);
+    part(t, blob(0.03, 0.024, 0.008, 3), METAL, [0, -0.12, -backZ(0, -0.12, 0.012) - 0.004]);
     for (const s of [-1, 1]) {
-      const strap = mesh(new THREE.BoxGeometry(0.022, 0.12, 0.012), ink, pack);
-      strap.position.set(s * 0.07, 0.1, 0.062);
-      // shoulder straps: over the top of each shoulder and down the chest
-      const sh = mesh(new THREE.TorusGeometry(0.135, 0.017, 6, 18, Math.PI), ink);
-      sh.rotation.y = Math.PI / 2; sh.position.set(s * 0.095, 0.215, 0.0);
+      const x = s * 0.12, z = backZ(x, -0.17);
+      part(t, new THREE.TorusGeometry(0.024, 0.006, 6, 16), METAL, [x, -0.183, z + 0.01], [0, s * 0.6, 0], [0.7, 1, 1]);
     }
-    const loop = mesh(new THREE.TorusGeometry(0.03, 0.009, 6, 12, Math.PI), ink, pack);
-    loop.position.set(0, 0.19, 0);
+    // chalk bag clipped to the back of the belt
+    const cz = backZ(0, -0.21) + 0.055;
+    part(t, new THREE.CylinderGeometry(0.062, 0.054, 0.11, 18), CHALK, [0, -0.215, cz]);
+    part(t, new THREE.TorusGeometry(0.06, 0.013, 8, 20), GLOVE, [0, -0.16, cz], [Math.PI / 2, 0, 0]);
+    part(t, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 16), '#F2F2EE', [0, -0.164, cz]);
+    part(t, blob(0.014, 0.03, 0.006, 3), INK, [0, -0.15, backZ(0, -0.15, 0.012) + 0.005]);
+    this.buildPack(t);
+    return t;
   }
 
-  // climbing shoe: white upper, black rubber sole/toe/heel, velcro strap and heel tab in the limb's colour; toes point at the wall
-  buildShoe(l, mesh, darker) {
-    const rubber = '#2A2A2A', shoe = new THREE.Group();
-    shoe.rotation.y = -l.side * 0.25;
-    l.hand.add(shoe);
-    const upper = mesh(new THREE.CapsuleGeometry(0.055, 0.16, 6, 14), '#FFFFFF', shoe);
-    upper.rotation.x = Math.PI / 2; upper.scale.set(1, 1, 0.78); upper.position.set(0, -0.035, -0.07);
-    const sole = mesh(new THREE.CapsuleGeometry(0.058, 0.17, 6, 14), rubber, shoe);
-    sole.rotation.x = Math.PI / 2; sole.scale.set(1.04, 1.02, 0.36); sole.position.set(0, -0.067, -0.075);
-    const toe = mesh(new THREE.SphereGeometry(0.06, 14, 10), rubber, shoe);
-    toe.scale.set(1, 0.62, 0.9); toe.position.set(0, -0.052, -0.165);
-    const heel = mesh(new THREE.SphereGeometry(0.058, 14, 10), rubber, shoe);
-    heel.scale.set(0.98, 0.78, 0.72); heel.position.set(0, -0.042, 0.028);
-    const strap = mesh(new THREE.TorusGeometry(0.057, 0.015, 6, 16, Math.PI), l.color, shoe);
-    strap.position.set(0, -0.035, -0.055);
-    const tab = mesh(new THREE.BoxGeometry(0.03, 0.05, 0.014), l.color, shoe);
-    tab.position.set(0, 0.0, 0.07);
-    mesh(new THREE.CylinderGeometry(0.052, 0.056, 0.045, 14), '#' + darker.getHexString(), shoe).position.set(0, 0.0, 0.005);
+  // a small rounded climbing pack worn high between the shoulder blades: every piece is bent to the curve of the back
+  buildPack(t) {
+    const pk = [], A = 0.112, B = 0.125, C = 0.062, P = 3, Y = 0.115, Z = backZ(0, Y) + C - 0.016;
+    const across = x => (1 - Math.abs(x / A) ** P) ** (1 / P);
+    part(pk, blob(A, B, C, P), PACK);
+    part(pk, blob(0.1, 0.115, 0.025, 4), '#3A3A3A', [0, 0, backZ(0, Y) + 0.006 - Z]);
+    part(pk, blob(0.12, 0.042, 0.072, 2.6), PACK_DEEP, [0, B - 0.012, 0.006]);
+    part(pk, new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI), INK, [0, B + 0.022, -0.02]);
+    part(pk, new THREE.CylinderGeometry(0.019, 0.019, 0.01, 3), GLOVE, [0, B - 0.014, 0.078], [Math.PI / 2, 0, 0]);
+    // front pocket with its zip
+    part(pk, blob(0.07, 0.06, 0.02, 3), PACK_DEEP, [0, -0.035, 0.0695]);
+    part(pk, blob(0.058, 0.0035, 0.005, 2), INK, [0, 0.007, 0.0865]);
+    part(pk, blob(0.006, 0.012, 0.004, 2), METAL, [0.04, -0.005, 0.089]);
+    // compression straps wrap the whole body under the lid, buckled on the front
+    for (const s of [-1, 1]) {
+      const x = s * 0.086, f = across(x);
+      part(pk, blob(0.011, B * f + 0.004, C * f + 0.004, P), INK, [x, 0, 0]);
+      part(pk, blob(0.016, 0.012, 0.006, 3), METAL, [x, -0.03, C * (f ** P - (0.03 / B) ** P) ** (1 / P) + 0.008]);
+    }
+    for (const geo of pk) { bend(geo, 1.9); geo.translate(0, Y, Z); t.push(geo); }
+    // shoulder straps: out from under the lid, over each shoulder, down the chest, back under the arm into the pack
+    for (const s of [-1, 1]) {
+      const pts = [];
+      for (let phi = 1.55; phi >= -2.45; phi -= 0.5) pts.push(onTorso(s * 0.095, 0.18, phi, 0.01));
+      for (const th of [2.55, 1.85, 1.15, 0.5]) {
+        const r = R(0.03) + 0.01;
+        pts.push(new THREE.Vector3(s * SX * r * Math.sin(th), 0.03, SZ * r * Math.cos(th)));
+      }
+      part(t, tubeGeo(pts, [0.016, 0.016], { seg: 6 }), INK);
+    }
+    const sternum = [-0.095, -0.05, 0, 0.05, 0.095].map(x => new THREE.Vector3(x, 0.17, -backZ(x, 0.17, 0.014)));
+    part(t, tubeGeo(sternum, [0.009, 0.009], { seg: 6 }), INK);
+    part(t, blob(0.016, 0.014, 0.006, 3), METAL, [0, 0.17, -backZ(0, 0.17, 0.014) - 0.008]);
   }
 
   render(dt, level, selected, t) {
@@ -447,7 +461,7 @@ export class Climber {
     this.head.rotation.x = THREE.MathUtils.clamp((sel.end.y - this.pos.y) * 0.3, -0.4, 0.4);
     this.pom.position.x = -this.vel.x * 0.01;
 
-    const A = new THREE.Vector3(), C = new THREE.Vector3(), Bv = new THREE.Vector3(), J = new THREE.Vector3(), dir = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    const A = new THREE.Vector3(), C = new THREE.Vector3(), Bv = new THREE.Vector3(), J = new THREE.Vector3(), dir = new THREE.Vector3(), out = new THREE.Vector3(), pv = new THREE.Vector3();
     for (const l of this.limbs) {
       A.set(l.root[0], l.root[1], 0.02);
       this.torso.localToWorld(A);
@@ -473,20 +487,29 @@ export class Climber {
       const poles = l.arm ? [[l.side * 0.7, -0.5, 0.45], [l.side * 0.3, -0.3, 1]]
         : crossing ? [[l.side * 0.25, 0.2, -0.6], [l.side * 0.45, 0.35, 0], [l.side * 0.6, -0.4, 0.04]]
         : [[l.side * 0.8, 0.2, -0.1], [l.side * 0.8, 0.3, 0.06], [l.side * 0.6, -0.4, 0.04]];
-      let bestPen = 1e9;
-      for (const pv of poles) {
-        solveIK(A, C, l.p.a, l.p.b, pv, J);
+      let bestPen = 1e9, best = poles[0];
+      for (const p of poles) {
+        solveIK(A, C, l.p.a, l.p.b, pv.set(...p), J);
         const pen = Math.max(0, level.depthAt(J.x, J.y, 0.05) + 0.07 - J.z);
-        if (pen < bestPen - 0.01) { bestPen = pen; Bv.copy(J); }
+        if (pen < bestPen - 0.01) { bestPen = pen; best = p; }
       }
-      place(l.upper, A, Bv);
-      place(l.lower, Bv, C);
-      l.jointM.position.copy(Bv);
+      // ease between bend directions so a switch swings the joint round instead of popping it
+      l.pole ??= new THREE.Vector3(...best);
+      l.pole.lerp(pv.set(...best), Math.min(1, dt * 14));
+      solveIK(A, C, l.p.a, l.p.b, l.pole, Bv, out);
+      orient(l.upper, A, Bv, out);
+      orient(l.lower, Bv, C, out);
       l.hand.position.copy(C);
       if (l.arm) {
         dir.subVectors(C, Bv).normalize();
-        l.hand.quaternion.setFromUnitVectors(up, l.grip ? dir.set(dir.x * 0.3, 1, dir.z * 0.3 - 0.4).normalize() : dir);
-        l.fingers.position.set(0, l.grip ? 0.085 : 0.1, l.grip ? -0.045 : -0.01);
+        if (l.grip) dir.set(dir.x * 0.3, 1, dir.z * 0.3 - 0.4).normalize();
+        // palm to the wall, back of the hand to the camera, whichever way the forearm points
+        out.set(0, 0, 1);
+        if (Math.abs(dir.z) > 0.95) out.set(0, 1, 0);
+        out.addScaledVector(dir, -out.dot(dir)).normalize();
+        l.hand.quaternion.setFromRotationMatrix(_m.makeBasis(J.crossVectors(dir, out), dir, out));
+        l.fingers.position.set(0, 0.098, l.grip ? -0.012 : -0.004);
+        l.fingers.rotation.x = l.grip ? -1.25 : -0.3;
       }
       l.punch = Math.max(0, l.punch - dt * 6);
       l.hand.scale.setScalar(1 + Math.sin(l.punch * Math.PI) * 0.35 + (l === sel && !l.grip ? Math.sin(t * 10) * 0.05 : 0));
@@ -495,18 +518,151 @@ export class Climber {
 }
 
 const _d = new THREE.Vector3(), _b = new THREE.Vector3();
-function solveIK(A, C, a, b, pv, out) {
+// joint position for a two-bone limb; `bend` gets the unit direction the joint sticks out toward
+function solveIK(A, C, a, b, pole, out, bend = _b) {
   _d.subVectors(C, A);
   const len = THREE.MathUtils.clamp(_d.length(), 0.05, a + b - 0.001);
   _d.normalize();
   const cosA = (a * a + len * len - b * b) / (2 * a * len);
-  _b.set(...pv);
-  _b.addScaledVector(_d, -_b.dot(_d)).normalize();
-  return out.copy(A).addScaledVector(_d, a * cosA).addScaledVector(_b, a * Math.sqrt(Math.max(0, 1 - cosA * cosA)));
+  bend.copy(pole).addScaledVector(_d, -pole.dot(_d));
+  if (bend.lengthSq() < 1e-8) bend.set(0, 0, 1).addScaledVector(_d, -_d.z);
+  bend.normalize();
+  return out.copy(A).addScaledVector(_d, a * cosA).addScaledVector(bend, a * Math.sqrt(Math.max(0, 1 - cosA * cosA)));
 }
 
-const _u = new THREE.Vector3(0, 1, 0), _v = new THREE.Vector3();
-function place(m, a, b) {
-  m.position.addVectors(a, b).multiplyScalar(0.5);
-  m.quaternion.setFromUnitVectors(_u, _v.subVectors(b, a).normalize());
+// segment frame: origin at the joint it hangs from, +y down the bone, +z toward the outside of the bend
+const _x = new THREE.Vector3(), _y = new THREE.Vector3(), _z = new THREE.Vector3(), _m = new THREE.Matrix4();
+function orient(m, a, b, out) {
+  _y.subVectors(b, a).normalize();
+  _x.crossVectors(_y, out).normalize();
+  _z.crossVectors(_x, _y);
+  m.position.copy(a);
+  m.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
+}
+
+// --- character geometry ---
+const SKIN = '#E9B48F', SUIT = '#F4F0E6', SEAM = '#DCD3C0', INK = '#1C1C1C', RUBBER = '#2A2A2A', GLOVE = '#FFFFFF';
+const PACK = '#F5B83D', PACK_DEEP = '#D98E1F', METAL = '#C7CCD4', CHALK = '#18A999', HAIR = '#5A3A24';
+const shade = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
+
+// torso: one lathe, elliptical in section (SX wide, SZ deep); straps and bands are laid on its surface
+const SX = 1.15, SZ = 0.75;
+const PROFILE = new THREE.SplineCurve([[0, -0.37], [0.075, -0.362], [0.125, -0.33], [0.148, -0.27], [0.145, -0.19], [0.13, -0.1], [0.137, 0],
+  [0.152, 0.1], [0.156, 0.19], [0.146, 0.26], [0.118, 0.31], [0.078, 0.345], [0.05, 0.362], [0, 0.368]].map(([r, y]) => new THREE.Vector2(r, y))).getPoints(32);
+function R(y) {
+  for (let i = 1; i < PROFILE.length; i++) {
+    const a = PROFILE[i - 1], b = PROFILE[i];
+    if (b.y >= y) return y < a.y ? 0 : a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y);
+  }
+  return 0;
+}
+const backZ = (x, y, off = 0) => { const r = R(y) + off, k = 1 - (x / (SX * r)) ** 2; return k > 0 ? SZ * r * Math.sqrt(k) : 0; };
+// point on the torso at height-plane x, along a ray from (x, yc, 0) at angle phi from +y toward +z, lifted off by `off`
+function onTorso(x, yc, phi, off) {
+  let lo = 0, hi = 0.5;
+  for (let i = 0; i < 24; i++) {
+    const m = (lo + hi) / 2, y = yc + m * Math.cos(phi), r = R(y);
+    r > 0 && (x / (SX * r)) ** 2 + (m * Math.sin(phi) / (SZ * r)) ** 2 < 1 ? lo = m : hi = m;
+  }
+  return new THREE.Vector3(x, yc + (lo + off) * Math.cos(phi), (lo + off) * Math.sin(phi));
+}
+// a band of the torso between two heights, standing `off` proud of it
+function band(y0, y1, off) {
+  const pts = [new THREE.Vector2(R(y0), y0 - 0.004)];
+  for (let i = 0; i <= 6; i++) { const y = y0 + (y1 - y0) * i / 6; pts.push(new THREE.Vector2(R(y) + off, y)); }
+  pts.push(new THREE.Vector2(R(y1), y1 + 0.004));
+  return new THREE.LatheGeometry(pts, 24).scale(SX, 1, SZ);
+}
+
+// tapered capsule from y = 0 (radius r0) to y = len (radius r1), its straight flank tangent to both end spheres,
+// so two segments sharing a joint sphere stay sealed at any bend
+function taper(len, r0, r1, seg = 14, n = 5) {
+  const s = Math.asin((r0 - r1) / len), pts = [];
+  for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + (Math.PI / 2 + s) * i / n; pts.push(new THREE.Vector2(r0 * Math.cos(a), r0 * Math.sin(a))); }
+  for (let i = 0; i <= n; i++) { const a = s + (Math.PI / 2 - s) * i / n; pts.push(new THREE.Vector2(r1 * Math.cos(a), len + r1 * Math.sin(a))); }
+  return new THREE.LatheGeometry(pts, seg);
+}
+
+// superellipsoid: p = 2 is an ellipsoid, higher p is boxier; analytic normals keep the UV seam out of the outline pass
+function blob(a, b, c, p = 3, size = Math.max(a, b, c), w = size < 0.03 ? 10 : size < 0.08 ? 12 : 16, h = size < 0.03 ? 6 : size < 0.08 ? 8 : 10) {
+  const geo = new THREE.SphereGeometry(1, w, h), P = geo.attributes.position, N = geo.attributes.normal, n = new THREE.Vector3();
+  const f = v => Math.sign(v) * Math.abs(v) ** (2 / p), d = v => Math.sign(v) * Math.abs(v) ** (p - 1);
+  for (let i = 0; i < P.count; i++) {
+    const X = f(P.getX(i)), Y = f(P.getY(i)), Z = f(P.getZ(i));
+    P.setXYZ(i, a * X, b * Y, c * Z);
+    n.set(d(X) / a, d(Y) / b, d(Z) / c).normalize();
+    N.setXYZ(i, n.x, n.y, n.z);
+  }
+  return geo;
+}
+
+// curve a part round the back: z -= k x²
+function bend(geo, k) {
+  const P = geo.attributes.position, N = geo.attributes.normal, n = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i);
+    P.setZ(i, P.getZ(i) - k * x * x);
+    n.set(N.getX(i) + 2 * k * x * N.getZ(i), N.getY(i), N.getZ(i)).normalize();
+    N.setXYZ(i, n.x, n.y, n.z);
+  }
+}
+
+const _M = new THREE.Matrix4(), _Q = new THREE.Quaternion(), _E = new THREE.Euler(), _P = new THREE.Vector3(), _S = new THREE.Vector3();
+// place a geometry, paint it one colour and add it to a list to bake
+function part(list, geo, color, p = [0, 0, 0], r = [0, 0, 0], s = 1) {
+  geo.applyMatrix4(_M.compose(_P.set(...p), r.isQuaternion ? r : _Q.setFromEuler(_E.set(...r)), typeof s === 'number' ? _S.setScalar(s) : _S.set(...s)));
+  const c = new THREE.Color(color), a = new Float32Array(geo.attributes.position.count * 3);
+  for (let i = 0; i < a.length; i += 3) c.toArray(a, i);
+  geo.setAttribute('color', new THREE.BufferAttribute(a, 3));
+  list.push(geo);
+  return geo;
+}
+function bake(list) {
+  const g = mergeGeos(list), col = new Float32Array(g.attributes.position.count * 3);
+  let o = 0;
+  for (const p of list) { col.set(p.attributes.color.array, o); o += p.attributes.color.array.length; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+// head-local, facing -z (the wall); features are stuck on the skull along a direction
+function buildHead() {
+  const h = [], fwd = new THREE.Vector3(0, 0, -1), q = new THREE.Quaternion(), v = new THREE.Vector3();
+  const stick = (geo, color, x, y, r = 0.117) => { v.set(x, y, -1).normalize(); part(h, geo, color, v.clone().multiplyScalar(r).toArray(), q.setFromUnitVectors(fwd, v)); };
+  part(h, new THREE.SphereGeometry(0.12, 24, 16), SKIN, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
+  for (const s of [-1, 1]) {
+    part(h, blob(0.02, 0.032, 0.016, 2), SKIN, [s * 0.114, -0.016, 0.01], [0, s * 0.25, 0]);
+    stick(blob(0.011, 0.018, 0.008, 2), INK, s * 0.36, -0.13);
+    stick(blob(0.019, 0.012, 0.006, 2), '#F0907E', s * 0.64, -0.42, 0.116);
+  }
+  stick(blob(0.019, 0.02, 0.024, 2), SKIN, 0, -0.33, 0.108);
+  stick(new THREE.TorusGeometry(0.019, 0.0045, 6, 12, Math.PI).rotateZ(Math.PI), INK, 0, -0.62, 0.12);
+  part(h, new THREE.SphereGeometry(0.124, 24, 6, Math.PI / 2 - 1.55, 3.1, 1.36, 0.76), HAIR, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
+  part(h, new THREE.SphereGeometry(0.128, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), INK, [0, 0.022, 0], [0, 0, 0], [0.98, 1, 1]);
+  part(h, new THREE.CylinderGeometry(0.134, 0.13, 0.05, 24), GLOVE, [0, 0.036, 0]);
+  return h;
+}
+
+// glove, hand-local: +y along the hand, palm toward -z, thumb on the inside (-side)
+function buildGlove(l) {
+  const h = [];
+  part(h, new THREE.CylinderGeometry(0.05, 0.049, 0.042, 18), l.color, [0, 0.004, 0]);
+  part(h, blob(0.018, 0.015, 0.006, 3), shade(l.color, 0.62), [0, 0.004, 0.05]);
+  part(h, blob(0.052, 0.058, 0.034, 2.5), GLOVE, [0, 0.062, 0]);
+  part(h, taper(0.042, 0.021, 0.018, 8, 3), GLOVE, [-l.side * 0.04, 0.045, -0.012], [-0.3, 0, l.side * 0.75]);
+  return h;
+}
+
+// climbing shoe, toes toward the wall (-z): white upper, black rubber rand, sole and heel cup, strap and heel tab in the limb's colour
+function buildShoe(l) {
+  const s = [];
+  part(s, new THREE.CylinderGeometry(0.053, 0.057, 0.05, 18), shade(l.color, 0.8), [0, 0, 0.002]);
+  part(s, blob(0.054, 0.042, 0.13, 2.5), GLOVE, [0, -0.036, -0.07]);
+  part(s, blob(0.03, 0.032, 0.012, 2.5), GLOVE, [0, -0.002, -0.05], [0.45, 0, 0]);
+  part(s, blob(0.057, 0.036, 0.056, 2.5), RUBBER, [0, -0.054, -0.165]);
+  part(s, blob(0.052, 0.038, 0.04, 2.5), RUBBER, [0, -0.046, 0.03]);
+  part(s, blob(0.058, 0.013, 0.145, 3), RUBBER, [0, -0.076, -0.075]);
+  part(s, blob(0.058, 0.046, 0.016, 2.5), l.color, [0, -0.036, -0.075]);
+  part(s, blob(0.011, 0.02, 0.005, 2.5), l.color, [0, 0.012, 0.057]);
+  return s;
 }
