@@ -294,6 +294,7 @@ export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', size = 
     const wl = kit.mesh(GEO.box, toon(wing), g), wr = kit.mesh(GEO.box, toon(wing), g);
     for (const [w, s] of [[wl, -1], [wr, 1]]) { w.scale.set(0.18 * size, 0.02, 0.14 * size); w.position.set(s * 0.1 * size, 0.03, 0); }
     g.position.set(x, y + 0.06, z);
+    g.rotation.order = 'YXZ';
     g.rotation.y = Math.random() * 6;
     kit.root.add(g);
     return { g, wl, wr, home: g.position.clone(), homeRot: g.rotation.y, fly: -1, v: new THREE.Vector3(), seed: Math.random() * 10 };
@@ -302,10 +303,12 @@ export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', size = 
     for (const b of birds) {
       if (b.fly < 0) {
         b.g.position.y = b.home.y + Math.abs(Math.sin(t * 3 + b.seed)) * 0.01;
+        b.g.rotation.x = Math.max(0, Math.sin(t * 2.3 + b.seed * 5)) ** 12 * 0.6;
+        b.g.rotation.y += (b.homeRot + Math.sin(Math.floor(t / 2.2 + b.seed) * 12.9898) * 1.2 - b.g.rotation.y) * Math.min(1, dt * 8);
         if (rig && Math.hypot(rig.pos.x - b.home.x, rig.pos.y - b.home.y) < 1.7) {
           b.fly = 0;
           b.v.set((b.home.x > rig.pos.x ? 1 : -1) * (2 + Math.random() * 2), 2.5 + Math.random() * 2, 1 + Math.random() * 2);
-          b.g.rotation.y = Math.atan2(b.v.x, b.v.z);
+          b.g.rotation.set(0, Math.atan2(b.v.x, b.v.z), 0);
           play('whoosh', { vol: 0.25, rate: 2.2 });
         }
       } else if (b.fly < 6) {

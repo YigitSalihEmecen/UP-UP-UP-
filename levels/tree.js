@@ -179,32 +179,48 @@ export function build(scene) {
       }
     }
   }
-  // owl hollow
-  const owl = new THREE.Group();
+  // owl hollow: the owl dozes until you come close, then follows you with its head
   {
     const x = 0.55, y = 8.25, z = trunkFront(x, y);
     B.add('sph', x, y, z - 0.05, 0.62, 0.8, 0.2, '#2A1A0E');
     B.add('tor', x, y, z, 0.66, 0.86, 1.4, C.barkDark);
     k.ledge(x - 0.24, x + 0.24, y - 0.36, z + 0.1, 'wood');
-    const body = k.mesh(GEO.sph, toon('#B08B62'), owl); body.scale.set(0.34, 0.4, 0.26);
-    const face = k.mesh(GEO.sph, toon('#F4E3C1'), owl); face.scale.set(0.28, 0.2, 0.1); face.position.set(0, 0.08, 0.1);
+    const owl = new THREE.Group(), head = new THREE.Group(), dark = '#8A6A48';
+    const m = (c, p = owl, geo = GEO.sph) => k.mesh(geo, toon(c), p);
+    m('#B08B62').scale.set(0.34, 0.38, 0.26);
+    const belly = m('#EAD5B0'); belly.scale.set(0.22, 0.26, 0.1); belly.position.set(0, -0.05, 0.09);
     for (const s of [-1, 1]) {
-      const eye = k.mesh(GEO.sph, toon('#FFE14D'), owl); eye.scale.setScalar(0.1); eye.position.set(s * 0.07, 0.1, 0.15);
-      const pup = k.mesh(GEO.sph, toon('#121212'), owl); pup.scale.setScalar(0.05); pup.position.set(s * 0.07, 0.1, 0.19);
-      const ear = k.mesh(GEO.cone8, toon('#8A6A48'), owl); ear.scale.set(0.06, 0.12, 0.06); ear.position.set(s * 0.11, 0.25, 0.02); ear.rotation.z = -s * 0.3;
+      const w = m(dark); w.scale.set(0.1, 0.28, 0.2); w.position.set(s * 0.15, -0.02, 0); w.rotation.z = s * 0.12;
+      const f = m('#E8A33A'); f.scale.set(0.07, 0.035, 0.07); f.position.set(s * 0.07, -0.19, 0.08);
     }
-    const lids = k.mesh(GEO.box, toon('#B08B62'), owl); lids.scale.set(0.3, 0.001, 0.05); lids.position.set(0, 0.14, 0.2);
-    owl.userData.lids = lids;
-    owl.position.set(x, y - 0.12, z - 0.05);
+    head.position.set(0, 0.22, 0.02); owl.add(head);
+    m('#B08B62', head).scale.set(0.32, 0.26, 0.26);
+    const eyes = [], lids = [];
+    for (const s of [-1, 1]) {
+      const disc = m('#F4E3C1', head); disc.scale.set(0.14, 0.14, 0.05); disc.position.set(s * 0.065, 0, 0.115);
+      const eye = m('#FFE14D', head); eye.scale.setScalar(0.085); eye.position.set(s * 0.065, 0.005, 0.13);
+      const pup = m('#121212', eye); pup.scale.setScalar(0.55); pup.position.z = 0.3;
+      const lid = m(dark, head); lid.position.set(s * 0.065, 0.005, 0.132);
+      const ear = m(dark, head, GEO.cone8); ear.scale.set(0.06, 0.12, 0.05); ear.position.set(s * 0.1, 0.14, 0); ear.rotation.z = -s * 0.35;
+      eyes.push(eye); lids.push(lid);
+    }
+    const beak = m('#E8A33A', head, GEO.cone8); beak.scale.set(0.035, 0.07, 0.035); beak.position.set(0, -0.045, 0.14); beak.rotation.x = Math.PI + 0.3;
+    const home = V(x, y - 0.1, z - 0.02);
+    owl.position.copy(home);
     root.add(owl);
-    let lastHoot = -99;
+    let lastHoot = -99, doze = 1;
     k.anim((dt, t, rig) => {
-      const blink = (t % 4.3) < 0.15;
-      lids.scale.y = blink ? 0.12 : 0.001;
-      if (rig) {
-        owl.rotation.y += (THREE.MathUtils.clamp((rig.pos.x - x) * 0.4, -0.8, 0.8) - owl.rotation.y) * Math.min(1, dt * 4);
-        if (Math.hypot(rig.pos.x - x, rig.pos.y - y) < 2.4 && t - lastHoot > 12) { lastHoot = t; hoot(); }
-      }
+      const near = rig ? Math.hypot(rig.pos.x - x, rig.pos.y - y) : 99;
+      doze += ((near < 5 ? 0 : 1) - doze) * Math.min(1, dt * 1.5);
+      const lid = Math.max((t % 4.3) < 0.14 ? 1 : 0, doze * 0.55);
+      for (const l of lids) { l.scale.set(0.095, 0.095 * Math.max(0.01, lid), 0.095); l.position.y = 0.005 + 0.0475 * (1 - lid); }
+      let turn = rig && near < 9 ? THREE.MathUtils.clamp((rig.pos.x - x) * 0.5, -1.1, 1.1) : 0;
+      if (near >= 5 && t % 11 > 9) turn = (Math.floor(t / 11) % 2 ? 1 : -1) * 1.9;
+      head.rotation.y += (turn - head.rotation.y) * Math.min(1, dt * 5);
+      head.rotation.x = rig && near < 9 ? THREE.MathUtils.clamp((y - rig.pos.y) * 0.12, -0.35, 0.35) : 0;
+      head.rotation.z = Math.sin(t * 0.8) * 0.08 + (near < 3 ? Math.sin(t * 2.1) * 0.12 : 0);
+      owl.scale.y = 1 + Math.sin(t * 1.6) * 0.015;
+      if (near < 2.4 && t - lastHoot > 12) { lastHoot = t; hoot(); }
     });
   }
 
@@ -293,9 +309,15 @@ export function build(scene) {
     k.hold(sx + 0.25, sy - 3.0, sx + 0.25, sy - 0.3, 0.42, 'plastic', { mover: mv });
     k.hold(sx - 0.3, sy - 3.17, sx + 0.3, sy - 3.17, 0.45, 'wood', { mover: mv });
   }
-  // bird nest on the right bough
-  B.add('cyl', 4.6, 18.35, 0.15, 0.6, 0.22, 0.5, '#B3874F');
-  for (const dx of [-0.1, 0.06, 0.18]) B.add('sph', 4.55 + dx, 18.48, 0.15, 0.1, 0.12, 0.1, '#BFE3F2');
+  // bird nest woven onto the right bough
+  const perch = (br, u, up = 0) => { const p = br.curve.getPoint(u); return [p.x, p.y + br.rad(u) + up, p.z]; };
+  {
+    const [x, y, z] = perch(rightBough, 0.64, 0.04);
+    B.add('cyl', x, y, z, 0.6, 0.2, 0.5, '#B3874F');
+    B.add('tor', x, y + 0.09, z, 0.62, 0.5, 1.6, '#9C6B3A', [Math.PI / 2, 0, 0]);
+    for (let i = 0; i < 6; i++) B.add('box', x + (rand() - 0.5) * 0.3, y + 0.06, z + (rand() - 0.5) * 0.2, 0.5, 0.022, 0.022, '#8C6239', [0, rand() * 3, (rand() - 0.5) * 0.5]);
+    for (const dx of [-0.1, 0.05, 0.17]) B.add('sph', x - 0.04 + dx, y + 0.12, z, 0.1, 0.12, 0.1, '#BFE3F2');
+  }
 
   // =========================================================
   // FORK (checkpoint) + MIDDLE (21–28)
@@ -318,7 +340,7 @@ export function build(scene) {
   const midL = branch([-1.2, 23.4, 0], [-3.2, 24.0, 0.1], [-5.6, 25.3, 0.0], 0.3, 0.12);
   const midR = branch([2.3, 24.4, 0], [3.9, 24.6, 0.1], [5.8, 25.6, 0.0], 0.26, 0.1);
   foliage(midL, 3, 0.85); foliage(midR, 3, 0.85);
-  // birdhouse nailed to the leader
+  // birdhouse nailed to the leader; a blue tit pops out to look around
   {
     const x = -1.25, y = 26.9, z = leaderFront(x, y);
     k.box(x - 0.25, x + 0.25, y - 0.35, y + 0.15, z - 0.1, z + 0.28, '#7FD1FF');
@@ -326,21 +348,67 @@ export function build(scene) {
     B.add('cyl', x, y - 0.1, z + 0.285, 0.12, 0.01, 0.12, '#1C1C1C', [Math.PI / 2, 0, 0]);
     B.add('cyl', x, y - 0.27, z + 0.33, 0.02, 0.1, 0.02, C.woodDark, [Math.PI / 2, 0, 0]);
     k.ledge(x - 0.2, x + 0.2, y + 0.44, z + 0.15, 'wood');
-  }
-  // squirrel scurrying along the right bough
-  {
-    const sq = new THREE.Group();
-    const body = k.mesh(GEO.sph, toon('#C8743A'), sq); body.scale.set(0.24, 0.16, 0.14);
-    const head = k.mesh(GEO.sph, toon('#C8743A'), sq); head.scale.setScalar(0.12); head.position.set(0.13, 0.07, 0);
-    const tail = k.mesh(GEO.sph, toon('#E0904F'), sq); tail.scale.set(0.12, 0.26, 0.1); tail.position.set(-0.14, 0.14, 0); tail.rotation.z = 0.5;
-    root.add(sq);
+    const tit = new THREE.Group(), m = (c, geo = GEO.sph) => k.mesh(geo, toon(c), tit);
+    m('#FFD23F').scale.set(0.1, 0.09, 0.09);
+    const cap = m('#2E6FD8'); cap.scale.set(0.1, 0.05, 0.09); cap.position.y = 0.03;
+    for (const s of [-1, 1]) { const e = m('#121212'); e.scale.setScalar(0.02); e.position.set(s * 0.028, 0.008, 0.04); }
+    const beak = m('#F2A65A', GEO.cone8); beak.scale.set(0.02, 0.04, 0.02); beak.rotation.x = Math.PI / 2; beak.position.set(0, -0.006, 0.055);
+    tit.position.set(x, y - 0.1, z + 0.2); root.add(tit);
+    let out = 0, wasOut = false;
     k.anim((dt, t) => {
-      const ph = (t * 0.12) % 2, u = ph < 1 ? ph : 2 - ph;
-      const e = u < 0.1 ? 0 : u > 0.9 ? 1 : (u - 0.1) / 0.8;
-      const p = rightBough.curve.getPoint(0.15 + e * 0.7);
-      sq.position.set(p.x, p.y + 0.48 + Math.abs(Math.sin(t * 18)) * 0.04, p.z + 0.2);
-      sq.scale.x = ph < 1 ? 1 : -1;
-      tail.rotation.z = 0.5 + Math.sin(t * 9) * 0.2;
+      const want = (t + 2) % 7 < 3.4 ? 1 : 0;
+      out += (want - out) * Math.min(1, dt * (want ? 4 : 10));
+      tit.position.z = z + 0.2 + 0.12 * out;
+      tit.rotation.y = Math.sin(t * 2.6) * 0.7 * out;
+      tit.rotation.x = Math.sin(t * 5.3) * 0.15 * out;
+      if (out > 0.9 && !wasOut) tweet(0.03);
+      wasOut = out > 0.9;
+    });
+  }
+  // squirrel: scurries along the right bough between the trunk and the nest, stops to sit up and nibble
+  {
+    const sq = new THREE.Group(), body = new THREE.Group(), head = new THREE.Group(), tail = new THREE.Group(), fur = '#C8743A';
+    const m = (c, p = body, geo = GEO.sph) => k.mesh(geo, toon(c), p);
+    sq.add(body); root.add(sq);
+    m(fur).scale.set(0.26, 0.17, 0.15);
+    const belly = m('#F0C89A'); belly.scale.set(0.17, 0.09, 0.11); belly.position.set(0.04, -0.05, 0);
+    head.position.set(0.14, 0.08, 0); body.add(head);
+    m(fur, head).scale.set(0.15, 0.13, 0.12);
+    const snout = m(fur, head); snout.scale.set(0.07, 0.055, 0.06); snout.position.set(0.07, -0.015, 0);
+    const nose = m('#3A2418', head); nose.scale.setScalar(0.025); nose.position.set(0.105, -0.005, 0);
+    for (const s of [-1, 1]) {
+      const eye = m('#121212', head); eye.scale.setScalar(0.03); eye.position.set(0.04, 0.025, s * 0.05);
+      const ear = m(fur, head, GEO.cone8); ear.scale.set(0.035, 0.07, 0.03); ear.position.set(-0.01, 0.08, s * 0.035);
+    }
+    const legs = [[0.08, 1], [0.08, -1], [-0.08, 1], [-0.08, -1]].map(([lx, s]) => { const l = m('#A85E2C'); l.scale.set(0.06, 0.09, 0.05); l.position.set(lx, -0.11, s * 0.06); return l; });
+    tail.position.set(-0.13, 0.04, 0); body.add(tail);
+    for (const [tx, ty, sx, sy] of [[-0.04, 0.06, 0.11, 0.15], [-0.07, 0.19, 0.12, 0.15], [-0.02, 0.3, 0.1, 0.11]]) { const p = m('#E0904F', tail); p.scale.set(sx, sy, 0.1); p.position.set(tx, ty, 0); }
+    const br = rightBough, U0 = 0.12, U1 = 0.54, T = V();
+    const sqd = { u: 0.3, goal: 0.5, dir: 1, mode: 'run', timer: 0, speed: 0.12, sit: 0 };
+    k.anim((dt, t) => {
+      const q = sqd;
+      if (q.mode === 'sit') {
+        if ((q.timer -= dt) <= 0) {
+          q.goal = U0 + Math.random() * (U1 - U0);
+          if (Math.abs(q.goal - q.u) < 0.08) q.goal = q.u > (U0 + U1) / 2 ? U0 : U1;
+          q.mode = 'run'; q.speed = 0.1 + Math.random() * 0.05;
+        }
+      } else {
+        const step = Math.sign(q.goal - q.u) * q.speed * dt;
+        q.dir = Math.sign(q.goal - q.u) || q.dir;
+        if (Math.abs(q.goal - q.u) <= Math.abs(step)) { q.u = q.goal; q.mode = 'sit'; q.timer = 1.2 + Math.random() * 2.5; } else q.u += step;
+      }
+      q.sit += ((q.mode === 'sit' ? 1 : 0) - q.sit) * Math.min(1, dt * 6);
+      const p = br.curve.getPoint(q.u), r = br.rad(q.u), run = 1 - q.sit, nibble = t % 4 < 2;
+      br.curve.getTangent(q.u, T);
+      sq.position.set(p.x, p.y + r + 0.16 + Math.abs(Math.sin(t * 18)) * 0.05 * run + q.sit * 0.05, p.z + r * 0.35);
+      sq.rotation.z = Math.atan2(T.y, T.x);
+      body.scale.x = q.dir;
+      body.rotation.z = q.sit * 0.9 * q.dir;
+      legs.forEach((l, i) => { l.rotation.z = Math.sin(t * 18 + i * 1.6) * 0.7 * run; });
+      head.rotation.z = q.sit * (nibble ? -0.5 + Math.sin(t * 16) * 0.08 : 0.1);
+      head.rotation.y = q.sit * (nibble ? 0 : Math.sin(t * 1.7) * 0.6);
+      tail.rotation.z = 0.3 + Math.sin(t * 9) * 0.2 * run + q.sit * Math.sin(t * 3) ** 8 * 0.4;
     });
   }
 
@@ -424,7 +492,30 @@ export function build(scene) {
   k.anim(dt => { for (const c of clouds) { c.position.x += dt * 0.5; if (c.position.x > 60) c.position.x = -60; } });
 
   // ---- life & events ----
-  flock(k, [[-5.5, 16.9, 0.15], [-6.4, 17.2, 0.12], [5.2, 18.6, 0.12], [-3.8, 24.4, 0.1], [4.6, 25.2, 0.1], [-4.8, 29.9, 0.1]], { color: '#FF8A5B', wing: '#C2563A', size: 0.7 });
+  flock(k, [perch(leftBough, 0.74), perch(leftBough, 0.85), perch(rightBough, 0.73), perch(midL, 0.7), perch(midR, 0.69), [3.9, TY + 3.54, -1.0]], { color: '#FF8A5B', wing: '#C2563A', size: 0.7 });
+  // butterflies wander over the flowers and among the leaves
+  {
+    const cols = ['#FFB0D0', '#FFE14D', '#7FD1FF', '#FF8A5B', '#C7B8FF'];
+    const flies = [[-3, 0.8, 1.6], [2.5, 0.7, 1.3], [-1.2, 1.1, 2.4], [-5.2, 18.3, 0.8], [5.6, 26.0, 0.7]].map(([x, y, z], i) => {
+      const g = new THREE.Group(), wings = [];
+      const b = k.mesh(GEO.cyl, toon('#3A2418'), g); b.scale.set(0.02, 0.12, 0.02); b.rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) {
+        const w = new THREE.Group(), m = k.mesh(GEO.box, toon(cols[i % cols.length]), w);
+        m.scale.set(0.14, 0.008, 0.12); m.position.x = s * 0.075; g.add(w); wings.push(w);
+      }
+      root.add(g);
+      return { g, wings, home: V(x, y, z), ph: i * 1.7 };
+    });
+    k.anim((dt, t) => {
+      for (const f of flies) {
+        const a = t * 0.6 + f.ph;
+        f.g.position.set(f.home.x + Math.sin(a) * 0.9, f.home.y + Math.sin(a * 2.3) * 0.3 + Math.sin(t * 9 + f.ph) * 0.04, f.home.z + Math.sin(a * 1.3) * 0.4);
+        f.g.rotation.y = Math.atan2(Math.cos(a) * 0.9, Math.cos(a * 1.3) * 0.52);
+        const flap = Math.sin(t * 22 + f.ph) * 1.1;
+        f.wings[0].rotation.z = flap; f.wings[1].rotation.z = -flap;
+      }
+    });
+  }
   drift(k, { count: 60, colors: ['#7FD36B', '#F2B84B', '#E8763A', '#3BB273'], area: [-9, 9, 0, 38], size: 0.14, fall: 0.5, wind: gustAt });
   let nextTweet = 3;
   k.anim((dt, t, rig) => { if (rig && t > nextTweet) { nextTweet = t + 2 + Math.random() * 5; if (rig.pos.y > 12) tweet(0.04); } });
