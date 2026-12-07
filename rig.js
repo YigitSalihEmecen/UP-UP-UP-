@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mergeGeos, tubeGeo, canvasTex } from './kit.js';
+import { toon, mergeGeos, tubeGeo } from './kit.js';
 
 // Clockwise as seen on screen (we look at the climber's back): L.ARM → R.ARM → R.LEG → L.LEG
 export const LIMBS = [
@@ -342,7 +342,7 @@ export class Climber {
   }
 
   // --- visuals ---
-  // Every part is baked into a few vertex-coloured meshes: torso, head, hat and its two ear flaps, and per limb two segments plus a hand or shoe.
+  // Every part is baked into a few vertex-coloured meshes: torso, head with its hat, the hat's two ear flaps, and per limb two segments plus a hand or shoe.
   build(scene) {
     const g = this.group = new THREE.Group();
     scene.add(g);
@@ -354,13 +354,11 @@ export class Climber {
     const head = this.head = new THREE.Group();
     head.position.y = 0.5;
     torso.add(head);
-    mesh(buildHead(), head);
-    const hatMat = toon('#ffffff', { vertexColors: true, map: houndstooth() });
-    head.add(Object.assign(new THREE.Mesh(bake(buildHat()), hatMat), { castShadow: true }));
+    mesh([...buildHead(), ...buildHat()], head);
     this.flaps = [-1, 1].map(s => {
       const pivot = new THREE.Group();
       pivot.position.set(s * 0.122, 0.006, 0.004);
-      pivot.add(Object.assign(new THREE.Mesh(bake(buildFlap(s)), hatMat), { castShadow: true }));
+      mesh(buildFlap(s), pivot);
       head.add(pivot);
       return { s, pivot, pitch: 0, roll: 0, vp: 0, vr: 0, prev: null, v: new THREE.Vector3(), a: new THREE.Vector3() };
     });
@@ -665,26 +663,12 @@ function buildHead() {
   }
   stick(blob(0.019, 0.02, 0.024, 2), SKIN, 0, -0.33, 0.108);
   stick(new THREE.TorusGeometry(0.019, 0.0045, 6, 12, Math.PI).rotateZ(Math.PI), INK, 0, -0.62, 0.12);
-  part(h, new THREE.SphereGeometry(0.124, 24, 6, Math.PI / 2 - 1.55, 3.1, 1.36, 0.76), HAIR, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
+  part(h, new THREE.SphereGeometry(0.124, 24, 6, Math.PI / 2 - 1.55, 3.1, 1.36, 1.08), HAIR, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
   return h;
 }
 
-// trapper hat: houndstooth crown, fur brim folded up over the forehead; the ear flaps hang from pivots of their own
-const TWEED = '#CDB08A', FUR = '#8A5C3C', FUR_UV = [0.8125, 0.1875];
-function houndstooth() {
-  const t = canvasTex(8, 8, c => {
-    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 8, 8); c.fillStyle = '#4E3A2E';
-    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 4 < 2 ? x < 4 : y < 4) c.fillRect(x, y, 1, 1);
-  }, [1, 1]);
-  t.magFilter = THREE.NearestFilter;
-  return t;
-}
-// scale a part's UVs to tile the pattern, or with no scale pin them to a plain texel so only the vertex colour shows
-function uvs(geo, su, sv = su) {
-  const u = geo.attributes.uv;
-  for (let i = 0; i < u.count; i++) su ? u.setXY(i, u.getX(i) * su, u.getY(i) * sv) : u.setXY(i, ...FUR_UV);
-  return geo;
-}
+// trapper hat: fabric crown with panel seams, fur cuff folded up over the forehead; the ear flaps hang from pivots of their own
+const HAT = '#7A5C47', HAT_SEAM = '#5E4535', FUR = '#A0704A';
 // shaggy fur: push vertices in and out along the normal, the same for coincident seam vertices
 function fuzz(geo, amt) {
   const P = geo.attributes.position, N = geo.attributes.normal;
@@ -692,23 +676,36 @@ function fuzz(geo, amt) {
     const d = amt * Math.sin(P.getX(i) * 431 + P.getY(i) * 317 + P.getZ(i) * 529);
     P.setXYZ(i, P.getX(i) + N.getX(i) * d, P.getY(i) + N.getY(i) * d, P.getZ(i) + N.getZ(i) * d);
   }
-  return uvs(geo);
+  return geo;
+}
+function warp(geo, fn) {
+  const P = geo.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < P.count; i++) { fn(v.fromBufferAttribute(P, i)); P.setXYZ(i, v.x, v.y, v.z); }
+  geo.computeVertexNormals();
+  return geo;
 }
 function buildHat() {
-  const h = [], brim = fuzz(blob(0.118, 0.04, 0.026, 2.4, 0, 22, 12), 0.003);
-  part(h, uvs(new THREE.SphereGeometry(0.133, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), 40, 10), TWEED, [0, 0.006, 0], [0, 0, 0], [0.98, 1.06, 1.02]);
-  part(h, uvs(blob(0.016, 0.008, 0.016, 2), 2), TWEED, [0, 0.146, 0]);
-  bend(brim, -4.2);
-  part(h, brim, FUR, [0, 0.074, -0.126], [-0.3, 0, 0]);
+  const h = [], S = [0.98, 1.07, 1.02];
+  part(h, new THREE.SphereGeometry(0.133, 28, 11, 0, Math.PI * 2, 0, Math.PI * 0.56), HAT, [0, 0.006, 0], [0, 0, 0], S);
+  for (const ry of [0, Math.PI / 2]) part(h, new THREE.TorusGeometry(0.1335, 0.003, 4, 28, Math.PI), HAT_SEAM, [0, 0.006, 0], [0, ry, 0], S);
+  part(h, blob(0.014, 0.008, 0.014, 2), HAT_SEAM, [0, 0.148, 0]);
+  const brim = blob(0.124, 0.042, 0.026, 3, 0, 22, 12);
+  bend(brim, -4.4);
+  part(h, fuzz(brim, 0.003), FUR, [0, 0.07, -0.124], [-0.28, 0, 0]);
   return h;
 }
-// one ear flap, pivot-local (hinge at the top): fur lining peeking round a houndstooth shell, and a chin strap with a snap
+// one ear flap, pivot-local (hinge at the top): a long tongue that narrows toward the jaw and curls round the cheek,
+// fur lining peeking round the fabric shell, and a chin strap with a snap
 function buildFlap(s) {
-  const f = [];
-  part(f, fuzz(blob(0.022, 0.09, 0.08, 2.4), 0.003), FUR, [s * 0.009, -0.078, 0]);
-  part(f, uvs(blob(0.016, 0.088, 0.074, 2.6), 22, 10), TWEED, [s * 0.022, -0.076, 0]);
-  part(f, uvs(blob(0.006, 0.05, 0.01, 3), 2, 8), TWEED, [s * 0.017, -0.19, -0.025]);
-  part(f, blob(0.009, 0.009, 0.009, 2), METAL, [s * 0.019, -0.232, -0.025]);
+  const f = [], shape = (geo, cx, cy) => warp(geo.translate(s * cx, cy, 0), v => {
+    const t = THREE.MathUtils.clamp(-v.y / 0.21, 0, 1);
+    v.z = v.z * (1 - 0.3 * t) - 0.012 * t;
+    v.x -= s * 2.6 * v.z * v.z;
+  });
+  part(f, fuzz(shape(blob(0.024, 0.106, 0.088, 3.2, 0, 18, 14), 0.01, -0.098), 0.0025), FUR);
+  part(f, shape(blob(0.015, 0.1, 0.082, 3.2, 0, 18, 14), 0.025, -0.094), HAT);
+  part(f, blob(0.006, 0.045, 0.01, 3), HAT, [s * 0.02, -0.225, -0.035]);
+  part(f, blob(0.009, 0.009, 0.009, 2), METAL, [s * 0.022, -0.265, -0.035]);
   return f;
 }
 
