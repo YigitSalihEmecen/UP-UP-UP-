@@ -406,12 +406,6 @@ export class Climber {
       const x = s * 0.12, z = backZ(x, -0.17);
       part(t, new THREE.TorusGeometry(0.024, 0.006, 6, 16), METAL, [x, -0.183, z + 0.01], [0, s * 0.6, 0], [0.7, 1, 1]);
     }
-    // chalk bag clipped to the back of the belt
-    const cz = backZ(0, -0.21) + 0.055;
-    part(t, new THREE.CylinderGeometry(0.062, 0.054, 0.11, 18), CHALK, [0, -0.215, cz]);
-    part(t, new THREE.TorusGeometry(0.06, 0.013, 8, 20), GLOVE, [0, -0.16, cz], [Math.PI / 2, 0, 0]);
-    part(t, new THREE.CylinderGeometry(0.05, 0.05, 0.01, 16), '#F2F2EE', [0, -0.164, cz]);
-    part(t, blob(0.014, 0.03, 0.006, 3), INK, [0, -0.15, backZ(0, -0.15, 0.012) + 0.005]);
     this.buildPack(t);
     return t;
   }
@@ -542,7 +536,7 @@ function orient(m, a, b, out) {
 
 // --- character geometry ---
 const SKIN = '#E9B48F', SUIT = '#F4F0E6', SEAM = '#DCD3C0', INK = '#1C1C1C', RUBBER = '#2A2A2A', GLOVE = '#FFFFFF';
-const PACK = '#F5B83D', PACK_DEEP = '#D98E1F', METAL = '#C7CCD4', CHALK = '#18A999', HAIR = '#5A3A24';
+const PACK = '#F5B83D', PACK_DEEP = '#D98E1F', METAL = '#C7CCD4', HAIR = '#5A3A24';
 const shade = (c, k) => '#' + new THREE.Color(c).multiplyScalar(k).getHexString();
 
 // torso: one lathe, elliptical in section (SX wide, SZ deep); straps and bands are laid on its surface
