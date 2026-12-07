@@ -66,11 +66,51 @@ export function build(scene) {
   const knots = [];
   // creatures register here to be startled by a grab, slip or fall near them: f(x, y, radius)
   const startle = [], scare = (x, y, r) => startle.forEach(f => f(x, y, r));
-  const knot = (x, y, s = 1, onLeader = null) => {
-    const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02;
-    B.add('sph', x, y - 0.05, z, 0.34 * s, 0.24 * s, 0.22 * s, C.barkDark);
-    B.add('sph', x, y - 0.08, z + 0.05, 0.16 * s, 0.1 * s, 0.1 * s, '#3E2716');
-    knots.push(k.ledge(x - 0.13 * s, x + 0.13 * s, y + 0.04 * s, z + 0.08, 'wood'));
+  // a bark-textured lump, merged into the tree's own mesh so it reads as grown wood
+  const barkLump = (x, y, z, sx, sy, sz) => {
+    const g = new THREE.SphereGeometry(0.5, 14, 10), P = g.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const px = P.getX(i), py = P.getY(i), pz = P.getZ(i), f = 1 + 0.1 * Math.sin(px * 17 + py * 11) * Math.cos(pz * 13 + px * 5);
+      P.setXYZ(i, px * sx * f, py * sy * f, pz * sz * f);
+    }
+    g.computeVertexNormals();
+    addGeo(g.translate(x, y, z));
+  };
+  // hand holds in the bark. Every kind grips at the same spot a plain knot would (centre x, y + 0.04s),
+  // so the route stays the same whatever a hold looks like:
+  //   knot   a dark knot-eye          pocket  a woodpecker hole, grabbed by its lower lip
+  //   crack  a split in the bark, gripped along its length     plank  an old board nailed on, gripped along its top
+  //   burl   a big swollen bulge of bark, gripped on its top   stub   a snapped-off twig
+  const knot = (x, y, s = 1, onLeader = null, kind = 'knot') => {
+    const z = (onLeader ? onLeader(x, y) : trunkFront(x, y)) + 0.02, yh = y + 0.04 * s, hz = z + 0.08;
+    if (kind === 'pocket') {
+      const yc = yh + 0.14 * s;
+      B.add('sph', x, yc, z - 0.03, 0.34 * s, 0.3 * s, 0.12, '#1E120A');
+      B.add('tor', x, yc, z, 0.4 * s, 0.36 * s, 1.8, '#6B4428');
+    } else if (kind === 'crack') {
+      const a = (Math.round(x * 10 + y * 3) % 2 ? 1 : -1) * 0.3 + Math.PI / 2, dx = Math.cos(a), dy = Math.sin(a);
+      for (const side of [-1, 1]) B.add('sph', x - dy * side * 0.05 * s, yh + dx * side * 0.05 * s, z, 0.1 * s, 0.95 * s, 0.1, '#B98457', [0, 0, a - Math.PI / 2 + side * 0.05]);
+      B.add('sph', x, yh, z + 0.012, 0.11 * s, 0.85 * s, 0.1, '#24150B', [0, 0, a - Math.PI / 2]);
+      return knots.push(k.hold(x - dx * 0.2 * s, yh - dy * 0.2 * s, x + dx * 0.2 * s, yh + dy * 0.2 * s, hz, 'wood'));
+    } else if (kind === 'plank') {
+      const tilt = Math.round(y * 7) % 2 ? 0.06 : -0.05;
+      B.add('box', x, yh - 0.07 * s, z + 0.03, 0.64 * s, 0.13 * s, 0.06, C.wood, [0, 0, tilt]);
+      B.add('box', x, yh - 0.125 * s, z + 0.035, 0.62 * s, 0.02 * s, 0.055, C.woodDark, [0, 0, tilt]);
+      for (const e of [-1, 1]) B.add('cyl', x + e * 0.25 * s, yh - 0.07 * s + e * 0.25 * s * tilt, z + 0.065, 0.035, 0.02, 0.035, '#8E9AA6', [Math.PI / 2, 0, 0]);
+      return knots.push(k.hold(x - 0.3 * s, yh - 0.3 * s * tilt, x + 0.3 * s, yh + 0.3 * s * tilt, hz, 'wood'));
+    } else if (kind === 'burl') {
+      barkLump(x, yh - 0.17 * s, z - 0.1 * s, 0.78 * s, 0.5 * s, 0.46 * s);
+      B.add('sph', x + 0.1 * s, yh - 0.2 * s, z + 0.1 * s, 0.09 * s, 0.07 * s, 0.05, '#3E2716');
+    } else if (kind === 'stub') {
+      const yb = yh - 0.15 * s, tip = V(x + 0.04, yb + 0.04 * s, z + 0.3 * s);
+      addGeo(tubeGeo([V(x, yb - 0.08, z - 0.3), V(x, yb, z), tip], [0.2 * s, 0.13 * s], { seg: 10 }));
+      B.add('cyl', tip.x, tip.y, tip.z + 0.005, 0.24 * s, 0.02, 0.24 * s, '#D9B48A', [Math.PI / 2, 0, 0]);
+      B.add('cyl', tip.x, tip.y, tip.z + 0.012, 0.1 * s, 0.02, 0.1 * s, '#B98457', [Math.PI / 2, 0, 0]);
+    } else {
+      B.add('sph', x, y - 0.05, z, 0.34 * s, 0.24 * s, 0.22 * s, C.barkDark);
+      B.add('sph', x, y - 0.08, z + 0.05, 0.16 * s, 0.1 * s, 0.1 * s, '#3E2716');
+    }
+    knots.push(k.ledge(x - 0.13 * s, x + 0.13 * s, yh, hz, 'wood'));
   };
   const fungus = (x, y, w = 0.5, color = '#F4E3C1', on = trunkFront) => {
     const z = on(x, y);
@@ -166,7 +206,9 @@ export function build(scene) {
   // =========================================================
   // TRUNK (3–10): knots, ivy, nailed slats, an owl's hollow
   // =========================================================
-  [[-0.35, 4.6], [0.5, 5.3], [-0.55, 6.05], [0.25, 6.8], [-0.2, 7.6], [0.6, 9.2], [-0.45, 9.85], [0.1, 10.5]].forEach(([x, y]) => knot(x, y));
+  // an old ladder of boards nailed up toward the treehouse; around the owl's hollow the wood is cracked and pecked
+  [[-0.35, 4.6, 'plank'], [0.5, 5.3, 'plank'], [-0.55, 6.05, 'crack'], [0.25, 6.8, 'plank'], [-0.2, 7.6, 'crack'], [0.6, 9.2, 'pocket'], [-0.45, 9.85, 'pocket'], [0.1, 10.5, 'plank']]
+    .forEach(([x, y, kind]) => knot(x, y, 1, null, kind));
   // ivy: sloped vine with leaves, grabbable
   {
     const pts = [[-1.05, 2.2], [-0.7, 3.5], [-0.95, 4.9], [-0.55, 6.4], [-0.8, 7.8], [-0.4, 9.0]];
@@ -303,7 +345,9 @@ export function build(scene) {
   // =========================================================
   // LOWER BOUGHS (13.5–20)
   // =========================================================
-  [[0.2, 12.2], [-0.4, 12.9], [0.35, 13.7], [0.55, 14.45], [-0.3, 15.2], [0.45, 16.0], [-0.5, 17.4], [0.2, 18.3], [-0.25, 19.3], [0.3, 20.05]].forEach(([x, y]) => knot(x, y));
+  // above the treehouse the trunk is old and gnarled: burls and knots, and it splits as it nears the fork
+  [[0.2, 12.2, 'knot'], [-0.4, 12.9, 'burl'], [0.35, 13.7, 'knot'], [0.55, 14.45, 'knot'], [-0.3, 15.2, 'burl'], [0.45, 16.0, 'pocket'], [-0.5, 17.4, 'burl'], [0.2, 18.3, 'knot'], [-0.25, 19.3, 'crack'], [0.3, 20.05, 'crack']]
+    .forEach(([x, y, kind]) => knot(x, y, 1, null, kind));
   const leftBough = branch([-0.4, 14.6, 0], [-3.6, 15.9, 0.15], [-7.6, 17.4, 0.1], 0.55, 0.18);
   const rightBough = branch([0.5, 16.7, 0], [3.6, 17.9, 0.15], [7.2, 18.8, 0.1], 0.5, 0.16);
   branch([0.3, 15.0, 0], [1.6, 15.5, 0.1], [2.8, 16.0, 0.05], 0.24, 0.1);
@@ -340,11 +384,14 @@ export function build(scene) {
   B.add('sph', 0.1, 20.62, 0.0, 0.8, 0.2, 0.28, C.barkDark);
   B.add('sph', 0.1, 20.6, 0.05, 0.5, 0.1, 0.14, '#3E2716');
   k.ledge(-0.55, 0.75, 20.75, 0.22, 'wood', { cp: 2 });
-  [21.6, 22.4, 23.2, 24.0, 24.8, 25.6, 26.4, 27.3, 28.1].forEach((y, i) => knot(LX(y) + (i % 2 ? -0.28 : 0.3), y, 0.95, leaderFront));
+  // the left leader: a burl at the fork, woodpecker holes below the birdhouse, a board left from nailing it up
+  ['burl', 'knot', 'crack', 'pocket', 'knot', 'pocket', 'knot', 'plank', 'crack']
+    .forEach((kind, i) => { const y = [21.6, 22.4, 23.2, 24.0, 24.8, 25.6, 26.4, 27.3, 28.1][i]; knot(LX(y) + (i % 2 ? -0.28 : 0.3), y, 0.95, leaderFront, kind); });
   [0.2, 0.32, 0.44, 0.56, 0.68].forEach((t, i) => {
     const p = rightLeader.curve.getPoint(t), z = p.z + THREE.MathUtils.lerp(0.85, 0.3, t);
     const x = p.x + (i % 2 ? -0.15 : 0.15);
-    B.add('sph', x, p.y - 0.05, z, 0.3, 0.22, 0.2, C.barkDark);
+    if (i % 2) B.add('cyl', x, p.y - 0.06, z + 0.02, 0.34, 0.1, 0.26, '#D9B48A', [Math.PI / 2, 0, 0]);
+    else barkLump(x, p.y - 0.14, z - 0.06, 0.5, 0.34, 0.32);
     k.ledge(x - 0.12, x + 0.12, p.y, z + 0.06, 'wood');
   });
   fungus(-0.95, 25.15, 0.4, '#F4E3C1', leaderFront);
@@ -441,7 +488,9 @@ export function build(scene) {
   // =========================================================
   // CANOPY (28–34): thinner branches sway in the wind; a dead one snaps
   // =========================================================
-  [29.2, 30.0, 30.9, 31.8, 32.7, 33.6, 34.5, 35.4, 36.3, 37.05].forEach((y, i) => knot(LX(y) + (i % 2 ? -0.22 : 0.24), y, 0.8, leaderFront));
+  // young wood up top: small knots and the stubs of twigs that snapped off
+  ['knot', 'stub', 'crack', 'knot', 'stub', 'pocket', 'knot', 'stub', 'stub', 'knot']
+    .forEach((kind, i) => { const y = [29.2, 30.0, 30.9, 31.8, 32.7, 33.6, 34.5, 35.4, 36.3, 37.05][i]; knot(LX(y) + (i % 2 ? -0.22 : 0.24), y, 0.8, leaderFront, kind); });
   const sway = [
     branch([-2.2, 28.6, 0], [-4.2, 29.5, 0.1], [-6.6, 30.6, 0.0], 0.24, 0.08, { sway: 0.05 }),
     branch([-1.8, 30.4, 0], [-0.2, 31.0, 0.1], [1.9, 32.0, 0.0], 0.22, 0.08, { sway: 0.045 }),
