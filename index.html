@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CLIMBIN'</title>
+<title>UP!UP!UP!</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -29,6 +29,7 @@
   #title > * { pointer-events: auto; }
   .logo { font: clamp(56px, 9vw, 168px)/.82 var(--head); letter-spacing: -.04em; color: var(--paper); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; text-shadow: 6px 6px 0 var(--ink), 12px 12px 0 var(--pink); }
   .logo span { display: block; }
+  .logo span:nth-child(1) { margin-left: 1em; }
   .logo span:nth-child(2) { color: var(--yellow); margin-left: .5em; }
   .menu { margin-top: 36px; display: flex; flex-direction: column; gap: 22px; align-items: flex-start; }
   .levels { display: flex; gap: 0; }
@@ -118,7 +119,7 @@
 <body>
 <section id="title">
   <div>
-    <h1 class="logo"><span>CLIMB</span><span>IN'</span></h1>
+    <h1 class="logo"><span>UP!</span><span>UP!</span><span>UP!</span></h1>
     <div class="menu">
       <div class="levels" id="levels"></div>
       <div class="row">
@@ -138,7 +139,7 @@
 </section>
 
 <section id="hud">
-  <div id="stats"><div>CLIMBIN'</div><div>TIME<span id="time">0:00.0</span></div><div>FALLS<span id="falls">0</span></div><div class="solo">AUTO<span id="auto">ON</span></div><div class="mp">TURN<span id="turn">-</span></div></div>
+  <div id="stats"><div>UP!UP!UP!</div><div>TIME<span id="time">0:00.0</span></div><div>FALLS<span id="falls">0</span></div><div class="solo">AUTO<span id="auto">ON</span></div><div class="mp">TURN<span id="turn">-</span></div></div>
   <div id="pad"></div>
   <div id="acts"><button id="releaseBtn" class="btn small">✋ Release</button><button id="passBtn" class="btn small alt mp">» Pass</button></div>
   <div id="meterWrap"><div id="meter"><div id="marker"></div></div><div id="height">0m</div></div>
