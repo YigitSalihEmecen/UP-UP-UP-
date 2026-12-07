@@ -142,7 +142,7 @@ const bars = rig.limbs.map(l => {
 
 // ---------- state ----------
 const S = {
-  mode: 'title', levelKey: null, sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
+  mode: 'title', levelKey: null, pick: 'building', sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
   hitstop: 0, shake: 0, fallFrom: null, falling: false, respawnAt: 0, section: -1, lastCand: null, won: false,
   role: 'solo', me: 'host', players: [], owner: [null, null, null, null], turn: 0, names: {},
 };
@@ -413,11 +413,12 @@ function win() {
   }, 1400);
 }
 
-function setMode(m) { S.mode = m === 'lobby' ? 'title' : m; document.body.dataset.mode = m; }
+function setMode(m) { S.mode = m === 'lobby' ? 'title' : m; document.body.dataset.mode = m; if (m === 'title') showTitle(); }
 
 async function start() {
   initAudio().catch(() => {});
   play('click', { vol: 0.6 });
+  await loadLevel(S.pick);
   Object.assign(S, { cp: 0, time: 0, falls: 0, grabs: 0, won: false, sel: 0, turn: 0 });
   respawn(true);
   setMode('play');
@@ -436,8 +437,33 @@ for (const [key, L] of Object.entries(LEVELS)) {
   levelsEl.append(b);
 }
 function pickLevel(key) {
+  S.pick = key;
   levelsEl.querySelectorAll('.lvl').forEach(b => b.classList.toggle('on', b.dataset.key === key));
-  return loadLevel(key);
+  LEVELS[key].load();
+}
+
+// the title always plays on the tree: a lock-off near the top, one hand reaching high, one leg flagged out
+const TITLE_LEVEL = 'tree';
+const titleOn = () => S.mode === 'title' && S.levelKey === TITLE_LEVEL;
+async function showTitle() {
+  await loadLevel(TITLE_LEVEL);
+  if (S.mode !== 'title') return;
+  level.reset();
+  const cp = level.checkpoints.at(-1);
+  rig.reset(level, { ...cp, grips: cp.grips.map((g, i) => (i === 3 ? null : g)) });
+  rig.pick(1);
+  rig.pick(3);
+  S.sel = 1;
+  focus.set(rig.pos.x, rig.pos.y, 0);
+}
+function titleTick(dt, t) {
+  const sh = rig.rootOf(rig.limbs[1], tmpV);
+  rig.aim(1, sh.x + 0.4 + Math.sin(t * 0.8) * 0.08, sh.y + 0.8 + Math.sin(t * 1.3) * 0.06);
+  const hip = rig.rootOf(rig.limbs[3], tmpV);
+  rig.aim(3, hip.x - 0.8, hip.y - 0.35 + Math.sin(t * 0.8 + 1) * 0.08);
+  acc += dt;
+  while (acc >= STEP) { rig.step(STEP, level); acc -= STEP; }
+  for (const q of rig.limbs) q.stamina = 1;
 }
 $('#play').onclick = () => { S.role = 'solo'; start(); };
 $('#again').onclick = () => start();
@@ -450,7 +476,7 @@ let clockOff = null, lastSnapAt = 0, lastSent = 0;
 
 function lobbyUpdate() {
   S.owner = LIMBS.map((_, i) => S.players[i % S.players.length]);
-  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, names: S.names, level: S.levelKey });
+  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, names: S.names, level: S.pick });
   renderLobby();
 }
 function renderLobby() {
@@ -459,7 +485,7 @@ function renderLobby() {
   $('#start').style.display = S.role === 'host' ? '' : 'none';
   $('#join').style.display = S.role === 'client' && !link ? '' : 'none';
   $('#linkRow').style.display = S.role === 'host' ? '' : 'none';
-  $('#lobbyTitle').textContent = `${S.role === 'host' ? 'YOUR ROOM' : 'ROOM'} · ${LEVELS[S.levelKey]?.name ?? ''}`;
+  $('#lobbyTitle').textContent = `${S.role === 'host' ? 'YOUR ROOM' : 'ROOM'} · ${LEVELS[S.pick]?.name ?? ''}`;
 }
 
 $('#friends').onclick = async () => {
@@ -555,7 +581,8 @@ async function connect(room) {
 }
 async function clientStart(key) {
   initAudio().catch(() => {});
-  await pickLevel(key);
+  pickLevel(key);
+  await loadLevel(key);
   level.reset();
   snaps.length = 0;
   S.won = false;
@@ -645,7 +672,10 @@ function tick() {
     } else if (rig.gripCount > 0) { S.fallFrom = null; S.falling = false; }
     if (S.respawnAt && now > S.respawnAt) respawn();
     if (S.role === 'host') sendSnap(now);
-  } else level.tick(dt, true, null);
+  } else {
+    if (titleOn()) titleTick(dt, t);
+    level.tick(dt, true, null);
+  }
 
   if (S.mode === 'play') {
     const sec = sectionAt(rig.pos.y);
@@ -655,7 +685,7 @@ function tick() {
     }
   }
   level.animate(dt, playing ? rig : null);
-  rig.group.visible = playing;
+  rig.group.visible = playing || titleOn();
   rig.render(dt, level, S.sel, t);
   updateFx(dt);
 
@@ -680,9 +710,12 @@ function tick() {
 
   // camera
   if (!playing) {
-    const ty = (Math.sin(t * 0.08 - 1.4) * 0.5 + 0.5) * (level.top - 4) + 2;
-    focus.set(Math.sin(t * 0.1) * 2, ty, 0);
-    camera.position.set(focus.x + 4.5, focus.y - 1.5, 15);
+    const wide = camera.aspect > 1;
+    const k = Math.min(1, dt * 2);
+    focus.x += (rig.pos.x - (wide ? 1.5 : 0) - focus.x) * k;
+    focus.y += (rig.pos.y + (wide ? 0.2 : -0.3) - focus.y) * k;
+    focus.z = 0;
+    camera.position.set(focus.x + 2 + Math.sin(t * 0.13) * 1.2, focus.y - 1.4 + Math.sin(t * 0.09) * 0.4, wide ? 7 : 11);
   } else {
     const fx2 = rig.pos.x + (S.dragging ? (l.target.x - rig.pos.x) * 0.25 : 0);
     const fy = rig.pos.y + 0.3 + (S.dragging ? (l.target.y - rig.pos.y) * 0.25 : 0);
@@ -737,7 +770,8 @@ function tick() {
 }
 
 await document.fonts.load('40px "Archivo Black"').catch(() => {});
-await pickLevel('building');
+pickLevel('building');
+await loadLevel(TITLE_LEVEL);
 setMode('title');
 const room = new URLSearchParams(location.search).get('room');
 if (room) joinRoom(room);
