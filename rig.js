@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { toon, mergeGeos, tubeGeo } from './kit.js';
+import { toon, mergeGeos, tubeGeo, canvasTex } from './kit.js';
 
 // Clockwise as seen on screen (we look at the climber's back): L.ARM → R.ARM → R.LEG → L.LEG
 export const LIMBS = [
@@ -342,7 +342,7 @@ export class Climber {
   }
 
   // --- visuals ---
-  // Every part is baked into a few vertex-coloured meshes: torso, head, pom, and per limb two segments plus a hand or shoe.
+  // Every part is baked into a few vertex-coloured meshes: torso, head, hat and its two ear flaps, and per limb two segments plus a hand or shoe.
   build(scene) {
     const g = this.group = new THREE.Group();
     scene.add(g);
@@ -355,10 +355,15 @@ export class Climber {
     head.position.y = 0.5;
     torso.add(head);
     mesh(buildHead(), head);
-    const pom = [];
-    part(pom, new THREE.IcosahedronGeometry(0.047, 1), GLOVE);
-    this.pom = mesh(pom, head);
-    this.pom.position.y = 0.162;
+    const hatMat = toon('#ffffff', { vertexColors: true, map: houndstooth() });
+    head.add(Object.assign(new THREE.Mesh(bake(buildHat()), hatMat), { castShadow: true }));
+    this.flaps = [-1, 1].map(s => {
+      const pivot = new THREE.Group();
+      pivot.position.set(s * 0.122, 0.006, 0.004);
+      pivot.add(Object.assign(new THREE.Mesh(bake(buildFlap(s)), hatMat), { castShadow: true }));
+      head.add(pivot);
+      return { s, pivot, pitch: 0, roll: 0, vp: 0, vr: 0, prev: null, v: new THREE.Vector3(), a: new THREE.Vector3() };
+    });
 
     for (const l of this.limbs) {
       const { a, b } = l.p, dark = shade(l.color, 0.8), deep = shade(l.color, 0.62);
@@ -456,7 +461,6 @@ export class Climber {
     const look = Math.atan2(sel.end.x - this.pos.x, 0.8) * 0.6;
     this.head.rotation.y += (THREE.MathUtils.clamp(-look, -0.7, 0.7) - this.head.rotation.y) * Math.min(1, dt * 8);
     this.head.rotation.x = THREE.MathUtils.clamp((sel.end.y - this.pos.y) * 0.3, -0.4, 0.4);
-    this.pom.position.x = -this.vel.x * 0.01;
 
     const A = new THREE.Vector3(), C = new THREE.Vector3(), Bv = new THREE.Vector3(), J = new THREE.Vector3(), dir = new THREE.Vector3(), out = new THREE.Vector3(), pv = new THREE.Vector3();
     for (const l of this.limbs) {
@@ -511,8 +515,35 @@ export class Climber {
       l.punch = Math.max(0, l.punch - dt * 6);
       l.hand.scale.setScalar(1 + Math.sin(l.punch * Math.PI) * 0.35 + (l === sel && !l.grip ? Math.sin(t * 10) * 0.05 : 0));
     }
+    this.swingFlaps(dt);
+  }
+
+  // ear flaps: damped pendulums hanging from the hat, pulled by gravity and thrown about by their hinge's own acceleration
+  swingFlaps(dt) {
+    if (!(dt > 0)) return;
+    this.head.updateMatrixWorld(true);
+    const inv = this.head.getWorldQuaternion(_hq).invert(), k = Math.min(dt, 1 / 30), clamp = THREE.MathUtils.clamp;
+    for (const f of this.flaps) {
+      f.pivot.getWorldPosition(_fp);
+      if (!f.prev) { f.prev = _fp.clone(); continue; }
+      _fv.subVectors(_fp, f.prev).divideScalar(dt);
+      f.prev.copy(_fp);
+      if (_fv.lengthSq() > 400) _fv.copy(f.v);
+      f.a.lerp(_fa.subVectors(_fv, f.v).divideScalar(dt), 0.35);
+      f.v.copy(_fv);
+      _fg.set(0, -G, 0).sub(f.a).applyQuaternion(inv).normalize();
+      const tp = clamp(Math.atan2(-_fg.z, -_fg.y), -1.1, 1.1);
+      const tr = f.s * clamp(f.s * Math.atan2(_fg.x, Math.hypot(_fg.y, _fg.z)), 0, 1.2);
+      f.vp += (90 * (tp - f.pitch) - 6 * f.vp) * k;
+      f.vr += (90 * (tr - f.roll) - 6 * f.vr) * k;
+      f.pitch = clamp(f.pitch + f.vp * k, -1.1, 1.1);
+      f.roll += f.vr * k;
+      if (f.s * f.roll < -0.02) { f.roll = -0.02 * f.s; f.vr *= -0.3; }
+      f.pivot.rotation.set(f.pitch, 0, f.roll);
+    }
   }
 }
+const _hq = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fv = new THREE.Vector3(), _fa = new THREE.Vector3(), _fg = new THREE.Vector3();
 
 const _d = new THREE.Vector3(), _b = new THREE.Vector3();
 // joint position for a two-bone limb; `bend` gets the unit direction the joint sticks out toward
@@ -628,16 +659,57 @@ function buildHead() {
   const stick = (geo, color, x, y, r = 0.117) => { v.set(x, y, -1).normalize(); part(h, geo, color, v.clone().multiplyScalar(r).toArray(), q.setFromUnitVectors(fwd, v)); };
   part(h, new THREE.SphereGeometry(0.12, 24, 16), SKIN, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
   for (const s of [-1, 1]) {
-    part(h, blob(0.02, 0.032, 0.016, 2), SKIN, [s * 0.114, -0.016, 0.01], [0, s * 0.25, 0]);
+    part(h, blob(0.014, 0.032, 0.016, 2), SKIN, [s * 0.112, -0.016, 0.01], [0, s * 0.25, 0]);
     stick(blob(0.011, 0.018, 0.008, 2), INK, s * 0.36, -0.13);
     stick(blob(0.019, 0.012, 0.006, 2), '#F0907E', s * 0.64, -0.42, 0.116);
   }
   stick(blob(0.019, 0.02, 0.024, 2), SKIN, 0, -0.33, 0.108);
   stick(new THREE.TorusGeometry(0.019, 0.0045, 6, 12, Math.PI).rotateZ(Math.PI), INK, 0, -0.62, 0.12);
   part(h, new THREE.SphereGeometry(0.124, 24, 6, Math.PI / 2 - 1.55, 3.1, 1.36, 0.76), HAIR, [0, 0, 0], [0, 0, 0], [0.97, 1.04, 1]);
-  part(h, new THREE.SphereGeometry(0.128, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), INK, [0, 0.022, 0], [0, 0, 0], [0.98, 1, 1]);
-  part(h, new THREE.CylinderGeometry(0.134, 0.13, 0.05, 24), GLOVE, [0, 0.036, 0]);
   return h;
+}
+
+// trapper hat: houndstooth crown, fur brim folded up over the forehead; the ear flaps hang from pivots of their own
+const TWEED = '#CDB08A', FUR = '#8A5C3C', FUR_UV = [0.8125, 0.1875];
+function houndstooth() {
+  const t = canvasTex(8, 8, c => {
+    c.fillStyle = '#ffffff'; c.fillRect(0, 0, 8, 8); c.fillStyle = '#4E3A2E';
+    for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if ((x + y) % 4 < 2 ? x < 4 : y < 4) c.fillRect(x, y, 1, 1);
+  }, [1, 1]);
+  t.magFilter = THREE.NearestFilter;
+  return t;
+}
+// scale a part's UVs to tile the pattern, or with no scale pin them to a plain texel so only the vertex colour shows
+function uvs(geo, su, sv = su) {
+  const u = geo.attributes.uv;
+  for (let i = 0; i < u.count; i++) su ? u.setXY(i, u.getX(i) * su, u.getY(i) * sv) : u.setXY(i, ...FUR_UV);
+  return geo;
+}
+// shaggy fur: push vertices in and out along the normal, the same for coincident seam vertices
+function fuzz(geo, amt) {
+  const P = geo.attributes.position, N = geo.attributes.normal;
+  for (let i = 0; i < P.count; i++) {
+    const d = amt * Math.sin(P.getX(i) * 431 + P.getY(i) * 317 + P.getZ(i) * 529);
+    P.setXYZ(i, P.getX(i) + N.getX(i) * d, P.getY(i) + N.getY(i) * d, P.getZ(i) + N.getZ(i) * d);
+  }
+  return uvs(geo);
+}
+function buildHat() {
+  const h = [], brim = fuzz(blob(0.118, 0.04, 0.026, 2.4, 0, 22, 12), 0.003);
+  part(h, uvs(new THREE.SphereGeometry(0.133, 28, 10, 0, Math.PI * 2, 0, Math.PI / 2), 40, 10), TWEED, [0, 0.006, 0], [0, 0, 0], [0.98, 1.06, 1.02]);
+  part(h, uvs(blob(0.016, 0.008, 0.016, 2), 2), TWEED, [0, 0.146, 0]);
+  bend(brim, -4.2);
+  part(h, brim, FUR, [0, 0.074, -0.126], [-0.3, 0, 0]);
+  return h;
+}
+// one ear flap, pivot-local (hinge at the top): fur lining peeking round a houndstooth shell, and a chin strap with a snap
+function buildFlap(s) {
+  const f = [];
+  part(f, fuzz(blob(0.022, 0.09, 0.08, 2.4), 0.003), FUR, [s * 0.009, -0.078, 0]);
+  part(f, uvs(blob(0.016, 0.088, 0.074, 2.6), 22, 10), TWEED, [s * 0.022, -0.076, 0]);
+  part(f, uvs(blob(0.006, 0.05, 0.01, 3), 2, 8), TWEED, [s * 0.017, -0.19, -0.025]);
+  part(f, blob(0.009, 0.009, 0.009, 2), METAL, [s * 0.019, -0.232, -0.025]);
+  return f;
 }
 
 // glove, hand-local: +y along the hand, palm toward -z, thumb on the inside (-side)
