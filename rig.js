@@ -410,12 +410,12 @@ export class Climber {
     return t;
   }
 
-  // a small rounded climbing pack worn high between the shoulder blades: every piece is bent to the curve of the back
+  // a big rounded climbing pack: built at unit size, scaled by K, then every piece is bent to the curve of the back
   buildPack(t) {
-    const pk = [], A = 0.112, B = 0.125, C = 0.062, P = 3, Y = 0.115, Z = backZ(0, Y) + C - 0.016;
+    const pk = [], K = 2, A = 0.112, B = 0.125, C = 0.062, P = 3, Y = 0.03, Z = backZ(0, Y) + K * C - 0.02;
     const across = x => (1 - Math.abs(x / A) ** P) ** (1 / P);
     part(pk, blob(A, B, C, P), PACK);
-    part(pk, blob(0.1, 0.115, 0.025, 4), '#3A3A3A', [0, 0, backZ(0, Y) + 0.006 - Z]);
+    part(pk, blob(0.1, 0.155, 0.025, 4), '#3A3A3A', [0, -0.04, 0.022 - C]);
     part(pk, blob(0.12, 0.042, 0.072, 2.6), PACK_DEEP, [0, B - 0.012, 0.006]);
     part(pk, new THREE.TorusGeometry(0.022, 0.006, 6, 12, Math.PI), INK, [0, B + 0.022, -0.02]);
     part(pk, new THREE.CylinderGeometry(0.019, 0.019, 0.01, 3), GLOVE, [0, B - 0.014, 0.078], [Math.PI / 2, 0, 0]);
@@ -429,7 +429,10 @@ export class Climber {
       part(pk, blob(0.011, B * f + 0.004, C * f + 0.004, P), INK, [x, 0, 0]);
       part(pk, blob(0.016, 0.012, 0.006, 3), METAL, [x, -0.03, C * (f ** P - (0.03 / B) ** P) ** (1 / P) + 0.008]);
     }
-    for (const geo of pk) { bend(geo, 1.9); geo.translate(0, Y, Z); t.push(geo); }
+    // bottom compartment with a strap round its middle
+    part(pk, blob(0.104, 0.05, 0.057, P), PACK_DEEP, [0, -B - 0.03, 0]);
+    part(pk, blob(0.107, 0.004, 0.06, P), INK, [0, -B - 0.03, 0]);
+    for (const geo of pk) { geo.scale(K, K, K); bend(geo, 1.2); geo.translate(0, Y, Z); t.push(geo); }
     // shoulder straps: out from under the lid, over each shoulder, down the chest, back under the arm into the pack
     for (const s of [-1, 1]) {
       const pts = [];
