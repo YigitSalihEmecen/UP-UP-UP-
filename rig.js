@@ -412,7 +412,7 @@ export class Climber {
 
   // a big rounded climbing pack: built at unit size, scaled by K, then every piece is bent to the curve of the back
   buildPack(t) {
-    const pk = [], K = 2, A = 0.112, B = 0.125, C = 0.062, P = 3, Y = 0.03, Z = backZ(0, Y) + K * C - 0.02;
+    const pk = [], K = 1.4, A = 0.112, B = 0.125, C = 0.062, P = 3, Y = 0.08, Z = backZ(0, Y) + K * C - 0.02;
     const across = x => (1 - Math.abs(x / A) ** P) ** (1 / P);
     part(pk, blob(A, B, C, P), PACK);
     part(pk, blob(0.1, 0.155, 0.025, 4), '#3A3A3A', [0, -0.04, 0.022 - C]);
