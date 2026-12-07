@@ -133,7 +133,17 @@ export function build(scene) {
   k.ledge(-16, 16, 0, 0.3, 'wood', { cp: 0 });
   for (const [x2, y1, s] of [[-4.2, 0.9, -1], [-2.6, 1.6, -1], [2.8, 1.4, 1], [4.6, 0.8, 1], [1.4, 1.9, 1]]) {
     const x1 = s * 0.9;
-    branch([x1, y1 + 0.9, -0.2], [(x1 + x2) / 2, y1 * 0.7 + 0.25, 0.35], [x2 + s * 1.4, -0.25, 0.45], 0.75, 0.2, { mat: 'wood', sink: 0.25 });
+    branch([x1, y1 + 0.9, -0.2], [(x1 + x2) / 2, y1 * 0.7 + 0.25, 0.35], [x2 + s * 1.4, -0.25, 0.45], 0.75, 0.2, { mat: 'wood', sink: 0.25, flare: 0.5 });
+  }
+  // the rest of the root flare, all the way round: buttresses that leave the trunk low, hug the ground and dive in
+  {
+    const O = V(AX(0), 0, AZ(0)), Rb = R(0);
+    for (const [deg, len] of [[88, 4.6], [-92, 4.2], [124, 3.8], [-128, 4.4], [156, 4.0], [-160, 3.6], [180, 4.2]]) {
+      const th = deg * Math.PI / 180, d = V(Math.sin(th), 0, Math.cos(th)), side = V(d.z, 0, -d.x).multiplyScalar((rand() - 0.5) * 0.9);
+      const at = (k, y) => O.clone().addScaledVector(d, k).add(V(0, y, 0));
+      const pts = [at(Rb * 0.5, 3.6), at(Rb * 0.88, 1.35), at(Rb + 0.8, 0.4).add(side), at(Rb + len * 0.6, 0.1).addScaledVector(side, -0.6), at(Rb + len, -0.3)];
+      addGeo(tubeGeo(pts, t => lerp(0.12, 1.05, (1 - t) ** 1.7) * Math.min(1, 0.55 + t * 2.5), { seg: 12, noise: 0.12, rand, rings: 32 }));
+    }
   }
   fungus(-0.55, 1.95, 0.55); fungus(0.7, 2.85, 0.45); fungus(-0.2, 3.7, 0.4, '#FFB3A1');
   // moss + mushrooms on the ground
