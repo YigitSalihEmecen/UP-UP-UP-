@@ -8,6 +8,7 @@ const LEVELS = {
   building: { name: 'BUILDING', color: '#E06A4C', load: () => import('./levels/building.js') },
   tree: { name: 'TREE', color: '#3BB273', load: () => import('./levels/tree.js') },
   church: { name: 'CHURCH', color: '#9B5CFF', load: () => import('./levels/church.js') },
+  mountain: { name: 'MOUNTAIN', color: '#3DA5D9', load: () => import('./levels/mountain.js') },
 };
 
 const $ = s => document.querySelector(s);
