@@ -270,7 +270,7 @@ export function build(scene) {
   k.ledge(-16, 16, 0, 0.3, 'wood', { cp: 0 });
   for (const [x2, y1, s] of [[-4.2, 0.9, -1], [-2.6, 1.6, -1], [2.8, 1.4, 1], [4.6, 0.8, 1], [1.4, 1.9, 1]]) {
     const x1 = s * 0.9;
-    branch([x1, y1 + 0.9, -0.2], [(x1 + x2) / 2, y1 * 0.7 + 0.25, 0.35], [x2 + s * 1.4, -0.25, 0.45], 0.75, 0.2, { mat: 'wood', sink: 0.25, flare: 0.5 });
+    branch([x1, y1 * 0.2 + 0.3, -0.2], [(x1 + x2) / 2, y1 * 0.1 + 0.02, 0.35], [x2 + s * 1.4, -0.3, 0.45], 0.34, 0.12, { mat: 'wood', sink: 0.5, flare: 0.45, noCap: true });
   }
   // the rest of the root flare, all the way round: buttresses that leave the trunk low, hug the ground and dive in
   {
@@ -278,11 +278,12 @@ export function build(scene) {
     for (const [deg, len] of [[88, 4.6], [-92, 4.2], [124, 3.8], [-128, 4.4], [156, 4.0], [-160, 3.6], [180, 4.2]]) {
       const th = deg * Math.PI / 180, d = V(Math.sin(th), 0, Math.cos(th)), side = V(d.z, 0, -d.x).multiplyScalar((rand() - 0.5) * 0.9);
       const at = (k, y) => O.clone().addScaledVector(d, k).add(V(0, y, 0));
-      const pts = [at(Rb * 0.5, 3.6), at(Rb * 0.88, 1.35), at(Rb + 0.8, 0.4).add(side), at(Rb + len * 0.6, 0.1).addScaledVector(side, -0.6), at(Rb + len, -0.3)];
-      addGeo(tubeGeo(pts, t => lerp(0.12, 1.05, (1 - t) ** 1.7) * Math.min(1, 0.55 + t * 2.5), { seg: 12, noise: 0.12, rand, rings: 32 }));
+      const pts = [at(Rb * 0.5, 1.7), at(Rb * 0.9, 0.5), at(Rb + 0.8, 0.05).add(side), at(Rb + len * 0.6, -0.05).addScaledVector(side, -0.6), at(Rb + len, -0.35)];
+      addGeo(tubeGeo(pts, t => lerp(0.1, 0.6, (1 - t) ** 1.7) * Math.min(1, 0.55 + t * 2.5), { seg: 12, noise: 0.12, rand, rings: 32 }));
     }
   }
   fungus(-0.55, 1.95, 0.55); fungus(0.7, 2.85, 0.45); fungus(-0.2, 3.7, 0.4, '#FFB3A1');
+  knot(0.45, 1.25, 1, null, 'plank'); knot(-0.7, 0.85, 0.9, null, 'pocket'); knot(0.05, 2.4, 1, null, 'knot');
   // moss + mushrooms on the ground
   for (let i = 0; i < 14; i++) { const x = -6 + rand() * 12; B.add('sph', x, 0.02, 0.6 + rand() * 1.5, 0.6 + rand(), 0.12, 0.4, C.moss); }
   for (const [x, z] of [[-3.1, 1.1], [2.3, 0.9], [3.6, 1.5]]) { B.add('cyl', x, 0.08, z, 0.06, 0.16, 0.06, '#FFFFFF'); B.add('sph', x, 0.18, z, 0.22, 0.12, 0.22, '#E8453C'); }
