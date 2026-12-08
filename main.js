@@ -143,7 +143,7 @@ const bars = rig.limbs.map(l => {
 
 // ---------- state ----------
 const S = {
-  mode: 'title', levelKey: null, pick: 'building', sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
+  mode: 'title', levelKey: null, pick: 'mountain', sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
   hitstop: 0, shake: 0, fallFrom: null, falling: false, respawnAt: 0, section: -1, lastCand: null, won: false,
   role: 'solo', me: 'host', players: [], owner: [null, null, null, null], turn: 0, names: {},
 };
@@ -771,7 +771,7 @@ function tick() {
 }
 
 await document.fonts.load('40px "Archivo Black"').catch(() => {});
-pickLevel('building');
+pickLevel('mountain');
 await loadLevel(TITLE_LEVEL);
 setMode('title');
 const room = new URLSearchParams(location.search).get('room');
