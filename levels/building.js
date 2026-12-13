@@ -718,6 +718,7 @@ export function build(scene) {
       { name: 'BALCONY', y: by, grips: [[-0.35, by + 1.05], [0.35, by + 1.05], [0.25, by], [-0.25, by]] },
       { name: 'FIRE ESCAPE', y: F(7), grips: [[4.6, F(7) + 1.05], [5.3, F(7) + 1.05], [5.2, F(7)], [4.7, F(7)]] },
     ],
+    title: { grips: [[-1.0, ROOF + 0.1], [-0.6, ROOF + 0.1], [-0.4, 28.4], null] },
     sections: [
       { name: 'STREET', y: 0 }, { name: 'EASY', y: F(1) }, { name: 'BALCONY', y: F(3) },
       { name: 'CRUMBLE', y: F(4) }, { name: 'FIRE ESCAPE', y: F(6) }, { name: 'THE WALL', y: F(7) }, { name: 'ROOF', y: ROOF },
