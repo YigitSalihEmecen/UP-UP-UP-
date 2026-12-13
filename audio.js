@@ -1,7 +1,26 @@
 const BANKS = { metal: 6, stone: 6, wood: 3, plastic: 3, slap: 4, whoosh: 6, crumble: 3, thud: 2, fall: 1, click: 1 };
 
-let ctx, master;
+let ctx, master, sfx, amb, mus;
 const buffers = {};
+const files = Object.entries(BANKS).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => [name, i]));
+const raw = {};
+const fetchOne = (name, i) => (raw[name + i] ??= fetch(`./sfx/${name}${i}.mp3`).then(r => r.arrayBuffer()));
+
+// fetch the samples while the game boots; decoding waits for the first click
+export const prefetchAudio = onEach => Promise.all(files.map(([name, i]) => fetchOne(name, i).then(() => onEach?.(), () => onEach?.())));
+export const audioFiles = files.length;
+
+// the player's mix: master, effects (foley samples), ambience (wind, birds, bells, traffic), music
+const BASE = { master: 0.9, sfx: 0.7, amb: 1, music: 0.5 };
+const vol = { master: 1, sfx: 1, amb: 1, music: 1 };
+try { Object.assign(vol, JSON.parse(localStorage.getItem('vol')) ?? {}); } catch {}
+const gains = () => [['master', master], ['sfx', sfx], ['amb', amb], ['music', mus]];
+export const getVolume = k => vol[k];
+export function setVolume(k, v) {
+  vol[k] = v;
+  try { localStorage.setItem('vol', JSON.stringify(vol)); } catch {}
+  if (ctx) for (const [n, g] of gains()) g.gain.setTargetAtTime(BASE[n] * vol[n], ctx.currentTime, 0.02);
+}
 
 export async function initAudio() {
   if (ctx) return ctx.resume();
@@ -10,16 +29,53 @@ export async function initAudio() {
   comp.threshold.value = -10;
   comp.ratio.value = 6;
   master = ctx.createGain();
-  master.gain.value = 0.9;
+  sfx = ctx.createGain();
+  amb = ctx.createGain();
+  mus = ctx.createGain();
+  for (const [n, g] of gains()) g.gain.value = BASE[n] * vol[n];
+  sfx.connect(master);
+  amb.connect(master);
+  mus.connect(master);
+  ctx.createMediaElementSource(song).connect(mus);
   master.connect(comp).connect(ctx.destination);
-  await Promise.all(Object.entries(BANKS).flatMap(([name, n]) =>
-    Array.from({ length: n }, async (_, i) => {
-      const res = await fetch(`./sfx/${name}${i}.mp3`);
-      (buffers[name] ??= [])[i] = await ctx.decodeAudioData(await res.arrayBuffer());
-    })));
+  await Promise.all(files.map(async ([name, i]) => {
+    (buffers[name] ??= [])[i] = await ctx.decodeAudioData(await fetchOne(name, i));
+  }));
 }
 
-export const audioOut = () => ctx ? { ctx, master } : null;
+// music: the theme (the first song) on the title; a climb opens on the next of the others, then every song takes its turn; streamed, never prefetched
+const SONGS = ['noir', 'orchestra', 'rush', 'cute', 'moonwalk', 'tram', 'woc'];
+const song = new Audio();
+song.preload = 'none';
+let track = -1, wanted = false;
+song.onended = () => cue((track + 1) % SONGS.length);
+function cue(i) {
+  track = i;
+  song.src = `./music/${SONGS[i]}.mp3`;
+  if (wanted) song.play().catch(() => {});
+}
+// call from a tap or key press: browsers only let sound start from one
+export function playTheme({ loop = false } = {}) {
+  wanted = true;
+  song.loop = loop;
+  if (track !== 0) cue(0);
+  else if (song.paused) song.play().catch(() => {});
+}
+let opener = 1;
+export function playClimb() {
+  wanted = true;
+  song.loop = false;
+  if (track > 0 && !song.paused) return;
+  cue(opener);
+  opener = opener % (SONGS.length - 1) + 1;
+}
+document.addEventListener('visibilitychange', () => { if (!wanted) return; document.hidden ? song.pause() : song.play().catch(() => {}); });
+// the title asks for the theme before anyone has touched the page: the first tap or key starts it
+const unlock = () => { if (!wanted || !song.paused || document.hidden) return; initAudio().catch(() => {}); song.play().catch(() => {}); };
+addEventListener('pointerdown', unlock);
+addEventListener('keydown', unlock);
+
+export const audioOut = () => ctx ? { ctx, master: amb } : null;
 
 const last = {};
 export function play(bank, { vol = 1, rate = 1, jitter = 0.08, pan = 0, delay = 0 } = {}) {
@@ -35,7 +91,7 @@ export function play(bank, { vol = 1, rate = 1, jitter = 0.08, pan = 0, delay = 
   g.gain.value = vol;
   const p = ctx.createStereoPanner();
   p.pan.value = Math.max(-1, Math.min(1, pan));
-  src.connect(g).connect(p).connect(master);
+  src.connect(g).connect(p).connect(sfx);
   src.start(ctx.currentTime + delay);
 }
 
@@ -61,7 +117,13 @@ function tone(f, type, vol, a, d, t0 = 0, slide = 0) {
   o.type = type; o.frequency.setValueAtTime(f, t);
   if (slide) o.frequency.exponentialRampToValueAtTime(f * slide, t + d);
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + a); g.gain.exponentialRampToValueAtTime(0.0005, t + a + d);
-  o.connect(g).connect(master); o.start(t); o.stop(t + a + d + 0.05);
+  o.connect(g).connect(amb); o.start(t); o.stop(t + a + d + 0.05);
+}
+
+export function honk(vol = 0.06) {
+  if (!ctx) return;
+  const f = 360 + Math.random() * 140, beeps = Math.random() < 0.5 ? [[0, 0.32]] : [[0, 0.1], [0.16, 0.14]];
+  for (const [t0, d] of beeps) { tone(f, 'sawtooth', vol, 0.01, d, t0); tone(f * 1.26, 'square', vol * 0.5, 0.01, d, t0); }
 }
 
 // church bell: inharmonic partials (hum, prime, tierce, quint, nominal...)
