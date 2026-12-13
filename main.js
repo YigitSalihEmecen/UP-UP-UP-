@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import { Climber, LIMBS } from './rig.js';
 import { createPost, FX_LAYER } from './post.js';
-import { initAudio, play, chime } from './audio.js';
+import { initAudio, play, chime, prefetchAudio, audioFiles, getVolume, setVolume, playTheme, playClimb } from './audio.js';
 import * as net from './net.js';
 
 const LEVELS = {
-  building: { name: 'BUILDING', color: '#E06A4C', load: () => import('./levels/building.js') },
   tree: { name: 'TREE', color: '#3BB273', load: () => import('./levels/tree.js') },
+  building: { name: 'BUILDING', color: '#E06A4C', load: () => import('./levels/building.js') },
   church: { name: 'CHURCH', color: '#9B5CFF', load: () => import('./levels/church.js') },
   mountain: { name: 'MOUNTAIN', color: '#3DA5D9', load: () => import('./levels/mountain.js') },
+  empire: { name: 'EMPIRE STATE', color: '#F2B33D', load: () => import('./levels/empire.js') },
 };
+const savedPick = (() => { try { return localStorage.getItem('level'); } catch { return null; } })();
 
 const $ = s => document.querySelector(s);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
@@ -143,7 +145,7 @@ const bars = rig.limbs.map(l => {
 
 // ---------- state ----------
 const S = {
-  mode: 'title', levelKey: null, pick: 'mountain', sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
+  mode: 'title', levelKey: null, pick: LEVELS[savedPick] ? savedPick : 'tree', paused: false, sel: 0, dragging: false, cp: 0, time: 0, falls: 0, grabs: 0, auto: true, zoom: 9.5,
   hitstop: 0, shake: 0, fallFrom: null, falling: false, respawnAt: 0, section: -1, lastCand: null, won: false,
   role: 'solo', me: 'host', players: [], owner: [null, null, null, null], turn: 0, names: {},
 };
@@ -333,14 +335,17 @@ function toWorld(cx, cy) {
 let lastClient = [innerWidth / 2, innerHeight / 2], lastAim = 0;
 addEventListener('pointermove', e => { lastClient = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener('pointerdown', e => {
-  if (S.mode !== 'play' || e.button !== 0) return;
+  if (S.mode !== 'play' || S.paused || e.button !== 0 || stickId !== null) return;
   toWorld(e.clientX, e.clientY);
   if (S.role === 'solo') {
     let best = -1, bd = 0.28;
     rig.limbs.forEach((l, i) => { const d = l.end.distanceTo(cursor); if (d < bd) { bd = d; best = i; } });
     if (best >= 0) S.sel = best;
   }
-  if (!canControl(S.sel)) { sticker(`WAIT · ${playerName(S.owner[S.turn])} · ${LIMBS[S.turn].name}`, '#FFFFFF'); return; }
+  grab();
+});
+function grab() {
+  if (!canControl(S.sel)) { sticker(`WAIT · ${playerName(S.owner[S.turn])} · ${LIMBS[S.turn].name}`, '#FFFFFF'); return false; }
   S.dragging = true;
   play('whoosh', { vol: 0.35, rate: rig.limbs[S.sel].arm ? 1.15 : 0.9 });
   const m = { t: 'pick', i: S.sel, x: cursor.x, y: cursor.y };
@@ -349,7 +354,8 @@ renderer.domElement.addEventListener('pointerdown', e => {
     l.local = true; l.dragging = true; l.prev = l.grip; l.grip = null; l.target.copy(cursor);
     link.send(m);
   } else input(S.me, m);
-});
+  return true;
+}
 function release() {
   S.dragging = false;
   const m = { t: 'drop', i: S.sel, x: cursor.x, y: cursor.y };
@@ -359,11 +365,61 @@ function release() {
     link.send(m);
   } else input(S.me, m);
 }
-addEventListener('pointerup', e => { if (S.dragging && e.button === 0) release(); });
+addEventListener('pointerup', e => { if (S.dragging && e.button === 0 && stickId === null) release(); });
+
+// ---------- joystick: the limb's reach circle under your thumb; push to move the selected limb, let go to grab ----------
+const stick = $('#stick'), knob = $('#knob');
+const stickV = new THREE.Vector2(), stickFrom = new THREE.Vector2(), stickAt = new THREE.Vector2(), stickRoot = new THREE.Vector2();
+let stickId = null;
+function stickRead(e) {
+  const R = stick.offsetWidth / 2;
+  stickV.set((e.clientX - stickAt.x) / R, -(e.clientY - stickAt.y) / R).add(stickFrom);
+  if (stickV.length() > 1) stickV.setLength(1);
+}
+function stickCursor() {
+  const l = rig.limbs[S.sel], r = rig.rootOf(l, stickRoot);
+  cursor.set(r.x + stickV.x * l.p.max, r.y + stickV.y * l.p.max);
+}
+// at rest the knob shows where the selected limb already is, so taking hold of it never makes the limb jump
+function stickShow() {
+  const l = rig.limbs[S.sel];
+  if (stickId === null) {
+    stickV.subVectors(l.end, rig.rootOf(l, stickRoot)).divideScalar(l.p.max);
+    if (stickV.length() > 1) stickV.setLength(1);
+  }
+  const R = stick.offsetWidth / 2 - knob.offsetWidth / 4;
+  knob.style.transform = `translate(${(stickV.x * R).toFixed(1)}px, ${(-stickV.y * R).toFixed(1)}px)`;
+  stick.style.setProperty('--c', l.color);
+  stick.classList.toggle('off', !canControl(S.sel));
+}
+stick.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  e.stopPropagation();
+  if (S.mode !== 'play' || S.paused || stickId !== null || S.dragging) return;
+  stickFrom.copy(stickV);
+  stickAt.set(e.clientX, e.clientY);
+  stickRead(e);
+  stickCursor();
+  if (!grab()) return;
+  stickId = e.pointerId;
+  stick.setPointerCapture(e.pointerId);
+  stick.classList.add('held');
+});
+stick.addEventListener('pointermove', e => { if (e.pointerId === stickId) stickRead(e); });
+const stickEnd = e => {
+  if (e.pointerId !== stickId) return;
+  stickId = null;
+  stick.classList.remove('held');
+  if (S.dragging) release();
+};
+stick.addEventListener('pointerup', stickEnd);
+stick.addEventListener('pointercancel', stickEnd);
 renderer.domElement.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('wheel', e => { S.zoom = THREE.MathUtils.clamp(S.zoom + e.deltaY * 0.01, 6, 22); }, { passive: true });
 addEventListener('keydown', e => {
-  if (S.mode !== 'play') return;
+  if (S.mode !== 'play' || e.target.tagName === 'INPUT') return;
+  if (e.code === 'Escape' || e.code === 'KeyP') return setPause(!S.paused);
+  if (S.paused) return;
   if (S.role === 'solo') {
     if (e.key >= '1' && e.key <= '4') select(+e.key - 1);
     else if (e.code === 'Space' || e.code === 'Tab') { e.preventDefault(); select(S.sel + (e.shiftKey ? -1 : 1)); }
@@ -393,7 +449,7 @@ function input(from, m) {
 }
 const passTurn = () => dispatch({ type: 'turn', turn: (S.turn + 1) % 4 });
 function act(t) {
-  if (S.mode !== 'play' || S.dragging || !canControl(S.sel)) return;
+  if (S.mode !== 'play' || S.paused || S.dragging || !canControl(S.sel)) return;
   const m = { t, i: S.sel };
   S.role === 'client' ? link.send(m) : input(S.me, m);
 }
@@ -414,17 +470,68 @@ function win() {
   }, 1400);
 }
 
-function setMode(m) { S.mode = m === 'lobby' ? 'title' : m; document.body.dataset.mode = m; if (m === 'title') showTitle(); }
-
-async function start() {
-  initAudio().catch(() => {});
-  play('click', { vol: 0.6 });
-  await loadLevel(S.pick);
-  Object.assign(S, { cp: 0, time: 0, falls: 0, grabs: 0, won: false, sel: 0, turn: 0 });
-  respawn(true);
-  setMode('play');
-  if (S.role === 'host') { lobbyUpdate(); link.broadcast({ t: 'start', level: S.levelKey }); }
+function setMode(m) {
+  S.mode = m === 'lobby' ? 'title' : m;
+  document.body.dataset.mode = m;
+  if (m !== 'play') setPause(false);
+  if (m === 'title' || m === 'lobby') playTheme({ loop: true });
 }
+
+// ---------- screen changes: a wipe covers the swap, the level builds and its shaders compile underneath ----------
+const wipe = $('#wipe');
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const frames = n => Promise.race([wait(150), new Promise(r => { const f = () => (--n <= 0 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); })]);
+let busy = Promise.resolve();
+function transition(work) {
+  const run = async () => {
+    wipe.className = 'in';
+    await wait(420);
+    wipe.className = 'hold';
+    try { await work(); } catch (err) { console.error(err); }
+    renderer.compile(scene, camera);
+    await frames(2);
+    wipe.className = 'out';
+    await wait(470);
+    wipe.className = '';
+  };
+  return (busy = busy.then(run));
+}
+
+function start() {
+  initAudio().catch(() => {});
+  playClimb();
+  play('click', { vol: 0.6 });
+  return transition(async () => {
+    await loadLevel(S.pick);
+    Object.assign(S, { cp: 0, time: 0, falls: 0, grabs: 0, won: false, sel: 0, turn: 0 });
+    respawn(true);
+    setMode('play');
+    if (S.role === 'host') { lobbyUpdate(); link.broadcast({ t: 'start', level: S.levelKey }); }
+  });
+}
+
+// ---------- pause ----------
+function setPause(on) {
+  if (on && S.mode !== 'play') return;
+  if (on === S.paused) return;
+  S.paused = on;
+  document.body.toggleAttribute('data-paused', on);
+  if (on && S.dragging) release();
+  play('click', { vol: 0.35, rate: on ? 0.9 : 1.2 });
+}
+document.querySelectorAll('[data-vol]').forEach(input => {
+  const key = input.dataset.vol, out = input.nextElementSibling;
+  const show = () => { out.textContent = input.value; input.style.setProperty('--p', input.value + '%'); };
+  input.value = Math.round(getVolume(key) * 100);
+  show();
+  input.oninput = () => { setVolume(key, input.value / 100); show(); };
+  input.onchange = () => play('click', { vol: 0.5 });
+});
+$('#pauseBtn').onclick = e => { e.currentTarget.blur(); setPause(true); };
+$('#resume').onclick = () => setPause(false);
+$('#restart').onclick = () => { setPause(false); start(); };
+$('#home').onclick = () => { setPause(false); leave(); };
+document.addEventListener('visibilitychange', () => { if (document.hidden && S.role === 'solo') setPause(true); });
 
 // ---------- title / level select ----------
 const levelsEl = $('#levels');
@@ -437,20 +544,29 @@ for (const [key, L] of Object.entries(LEVELS)) {
   b.onclick = () => { play('click', { vol: 0.4 }); pickLevel(key); };
   levelsEl.append(b);
 }
-function pickLevel(key) {
+function pickLevel(key, show = true) {
+  const changed = S.pick !== key;
   S.pick = key;
+  try { localStorage.setItem('level', key); } catch {}
   levelsEl.querySelectorAll('.lvl').forEach(b => b.classList.toggle('on', b.dataset.key === key));
   LEVELS[key].load();
+  if (changed && show && S.mode === 'title') refreshTitle();
+}
+// one queued title swap is enough: it shows whatever is picked when it runs
+let titleQueued = false;
+function refreshTitle() {
+  if (titleQueued) return;
+  titleQueued = true;
+  transition(() => { titleQueued = false; return showTitle(); });
 }
 
-// the title always plays on the tree: a lock-off near the top, one hand reaching high, one leg flagged out
-const TITLE_LEVEL = 'tree';
-const titleOn = () => S.mode === 'title' && S.levelKey === TITLE_LEVEL;
+// the title plays on the picked level: a lock-off near the top, one hand reaching high, one leg flagged out
+const titleOn = () => S.mode === 'title' && S.levelKey === S.pick;
 async function showTitle() {
-  await loadLevel(TITLE_LEVEL);
+  await loadLevel(S.pick);
   if (S.mode !== 'title') return;
   level.reset();
-  const cp = level.checkpoints.at(-1);
+  const cp = level.title ?? level.checkpoints.at(-1);
   rig.reset(level, { ...cp, grips: cp.grips.map((g, i) => (i === 3 ? null : g)) });
   rig.pick(1);
   rig.pick(3);
@@ -548,15 +664,19 @@ function leave(msg) {
   S.role = 'solo'; S.players = []; S.names = {}; S.won = false; S.dragging = false;
   for (const q of rig.limbs) q.local = false;
   delete document.body.dataset.net;
+  delete document.body.dataset.role;
   history.replaceState(null, '', location.pathname);
+  const back = S.mode !== 'title';
   setMode('title');
   if (msg) sticker(msg, '#FF4D6D', true);
+  if (back) transition(showTitle);
 }
 
 function joinRoom(room) {
   setMode('lobby');
   S.role = 'client';
   document.body.dataset.net = '1';
+  document.body.dataset.role = 'client';
   S.joining = false;
   renderLobby();
   $('#lobbyMsg').textContent = 'YOUR FRIENDS ARE WAITING · TYPE YOUR NAME AND JOIN';
@@ -596,14 +716,17 @@ async function connect(room) {
     $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + (err.code === 'room_full' ? 'THE ROOM IS FULL' : err.code === 'room_not_found' ? 'THE ROOM HAS CLOSED' : err.message);
   }
 }
-async function clientStart(key) {
+function clientStart(key) {
   initAudio().catch(() => {});
-  pickLevel(key);
-  await loadLevel(key);
-  level.reset();
-  snaps.length = 0;
-  S.won = false;
-  setMode('play');
+  playClimb();
+  pickLevel(key, false);
+  return transition(async () => {
+    await loadLevel(key);
+    level.reset();
+    snaps.length = 0;
+    S.won = false;
+    setMode('play');
+  });
 }
 
 // host → clients: compact state at 20 Hz; clients render ~100 ms in the past, interpolating between two snapshots
@@ -670,12 +793,14 @@ function tick() {
   const now = performance.now();
   const dt = Math.min((now - last) / 1000, 1 / 20);
   last = now;
-  const t = (elapsed += dt);
   const playing = S.mode === 'play' || S.mode === 'win';
+  const frozen = S.paused && S.role === 'solo';
+  const da = frozen ? 0 : dt;
+  const t = (elapsed += da);
 
-  if (playing) toWorld(...lastClient);
+  if (playing) stickId !== null ? stickCursor() : toWorld(...lastClient);
   if (playing && S.role === 'client') { clientFrame(dt, now); S.hitstop = 0; }
-  else if (playing) {
+  else if (playing && !frozen) {
     if (S.dragging) input(S.me, { t: 'aim', i: S.sel, x: cursor.x, y: cursor.y });
     if (S.hitstop > 0) S.hitstop -= dt;
     else {
@@ -689,7 +814,7 @@ function tick() {
     } else if (rig.gripCount > 0) { S.fallFrom = null; S.falling = false; }
     if (S.respawnAt && now > S.respawnAt) respawn();
     if (S.role === 'host') sendSnap(now);
-  } else {
+  } else if (!playing) {
     if (titleOn()) titleTick(dt, t);
     level.tick(dt, true, null);
   }
@@ -701,15 +826,15 @@ function tick() {
       S.section = sec;
     }
   }
-  level.animate(dt, playing ? rig : null);
+  level.animate(da, playing ? rig : null);
   rig.group.visible = playing || titleOn();
-  rig.render(dt, level, S.sel, t);
-  updateFx(dt);
+  rig.render(da, level, S.sel, t);
+  updateFx(da);
 
   // selection widgets
   const l = rig.limbs[S.sel];
   const root = rig.rootOf(l, tmpV);
-  reach.visible = reticle.visible = playing && canControl(S.sel);
+  reach.visible = reticle.visible = playing && !S.paused && canControl(S.sel);
   reach.material.color.set(l.color);
   reach.position.set(root.x, root.y, rig.z - 0.05);
   reach.scale.setScalar(l.p.max);
@@ -782,17 +907,43 @@ function tick() {
     if (b.low && st >= 0.999) { b.low = false; pop(b.g.position.x, b.g.position.y, b.g.position.z, q.color); }
   });
 
-  if (playing) { updateHud(); updateTags(); }
+  if (playing) { updateHud(); updateTags(); stickShow(); }
   if (!document.hidden) post.render(scene, camera);
 }
 
+// ---------- boot: everything loads behind the loading card, then it lifts away ----------
+const TIPS = ['DRAG A HAND OR FOOT ONTO A HOLD TO GRAB IT', 'EVERY LIMB HAS STAMINA · REST ON GOOD HOLDS', 'TWO HANDS AND A FOOT BEAT ONE TIRED HAND', 'PRESS R TO GO BACK TO THE LAST CHECKPOINT', 'ESC PAUSES THE CLIMB'];
+$('#bootTip').textContent = 'TIP · ' + TIPS[Math.floor(Math.random() * TIPS.length)];
+let bootShown = 0, bootTarget = 0;
+const bootStep = (p, msg) => { bootTarget = Math.max(bootTarget, p); if (msg) $('#bootMsg').textContent = msg; };
+(function bootAnim() {
+  bootShown += (bootTarget - bootShown) * 0.14;
+  $('#bootBar').style.width = (bootShown * 100).toFixed(1) + '%';
+  $('#bootPct').textContent = Math.round(bootShown * 100) + '%';
+  if (!document.body.classList.contains('ready')) requestAnimationFrame(bootAnim);
+})();
+let soundsIn = 0;
+const sounds = prefetchAudio(() => bootStep(0.1 + 0.3 * (++soundsIn / audioFiles)));
+bootStep(0.08, 'LACING UP');
 await document.fonts.load('40px "Archivo Black"').catch(() => {});
-pickLevel('mountain');
-await loadLevel(TITLE_LEVEL);
+pickLevel(S.pick, false);
+bootStep(0.45, `BUILDING THE ${LEVELS[S.pick].name}`);
+await loadLevel(S.pick);
 setMode('title');
+await showTitle();
+bootStep(0.8, 'CHALKING UP');
+frame();
+renderer.compile(scene, camera);
+await frames(3);
+await Promise.race([sounds, wait(4000)]);
+bootStep(1, 'READY');
+await wait(350);
+document.body.classList.add('ready');
+$('#boot').classList.add('done');
+setTimeout(() => $('#boot').remove(), 900);
+setTimeout(() => Object.values(LEVELS).forEach(L => L.load()), 1500);
 const room = await net.launchRoom().catch(() => null);
 if (room && room !== sessionStorage.getItem('hosted')) joinRoom(room);
-frame();
 // hidden tabs get no rAF, but the host simulates for everyone: a worker clock keeps it going
 const bg = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'])));
 bg.onmessage = () => { if (document.hidden && S.role === 'host' && S.mode === 'play') tick(); };
