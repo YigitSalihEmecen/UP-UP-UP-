@@ -395,7 +395,7 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
 function toWorld(cx, cy) {
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const t = (0.35 - ray.ray.origin.z) / ray.ray.direction.z;
+  const t = (rig.z - 0.12 - ray.ray.origin.z) / ray.ray.direction.z;
   return cursor.set(ray.ray.origin.x + ray.ray.direction.x * t, ray.ray.origin.y + ray.ray.direction.y * t);
 }
 let lastClient = [innerWidth / 2, innerHeight / 2], lastAim = 0;
@@ -637,7 +637,7 @@ async function showTitle() {
   rig.pick(1);
   rig.pick(3);
   S.sel = 1;
-  focus.set(rig.pos.x, rig.pos.y, 0);
+  focus.set(rig.pos.x, rig.pos.y, rig.z - 0.4);
 }
 function titleTick(dt, t) {
   const sh = rig.rootOf(rig.limbs[1], tmpV);
@@ -904,7 +904,7 @@ function tick() {
   reach.material.color.set(l.color);
   reach.position.set(root.x, root.y, rig.z - 0.05);
   reach.scale.setScalar(l.p.max);
-  reticle.position.set(S.dragging ? l.target.x : cursor.x, S.dragging ? l.target.y : cursor.y, 0.6);
+  reticle.position.set(S.dragging ? l.target.x : cursor.x, S.dragging ? l.target.y : cursor.y, rig.z + 0.13);
   const cand = S.dragging ? rig.candidate(S.sel, level) : null;
   snapOuter.visible = snapInner.visible = !!cand && playing;
   if (cand) {
@@ -922,8 +922,8 @@ function tick() {
     const k = Math.min(1, dt * 2);
     focus.x += (rig.pos.x - (wide ? 1.5 : 0) - focus.x) * k;
     focus.y += (rig.pos.y + (wide ? 0.2 : -0.3) - focus.y) * k;
-    focus.z = 0;
-    camera.position.set(focus.x + 2 + Math.sin(t * 0.13) * 1.2, focus.y - 1.4 + Math.sin(t * 0.09) * 0.4, wide ? 7 : 11);
+    focus.z += (rig.z - 0.4 - focus.z) * k;
+    camera.position.set(focus.x + 2 + Math.sin(t * 0.13) * 1.2, focus.y - 1.4 + Math.sin(t * 0.09) * 0.4, (wide ? 7 : 11) + focus.z);
   } else {
     const fx2 = rig.pos.x + (S.dragging ? (l.target.x - rig.pos.x) * 0.25 : 0);
     const fy = rig.pos.y + 0.3 + (S.dragging ? (l.target.y - rig.pos.y) * 0.25 : 0);
@@ -936,7 +936,7 @@ function tick() {
   S.shake *= Math.exp(-dt * 14);
   camera.position.x += (Math.random() - 0.5) * S.shake;
   camera.position.y += (Math.random() - 0.5) * S.shake;
-  camera.lookAt(focus.x, focus.y, 0.4 + (playing ? focus.z : 0));
+  camera.lookAt(focus.x, focus.y, 0.4 + focus.z);
   if (window.camOverride) { const c = window.camOverride; camera.position.set(...c.p); camera.lookAt(...c.t); }
   const so = level.sunOffset ?? [-6, 10, 12];
   sun.position.set(focus.x + so[0], focus.y + so[1], so[2]);
