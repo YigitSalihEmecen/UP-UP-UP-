@@ -13,6 +13,7 @@ export const audioFiles = files.length;
 // the player's mix: master, effects (foley samples), ambience (wind, birds, bells, traffic), music
 const BASE = { master: 0.9, sfx: 0.7, amb: 1, music: 0.5 };
 const vol = { master: 1, sfx: 1, amb: 1, music: 1 };
+const silent = /inspect|mute/.test(location.search);
 try { Object.assign(vol, JSON.parse(localStorage.getItem('vol')) ?? {}); } catch {}
 const gains = () => [['master', master], ['sfx', sfx], ['amb', amb], ['music', mus]];
 export const getVolume = k => vol[k];
@@ -33,6 +34,7 @@ export async function initAudio() {
   amb = ctx.createGain();
   mus = ctx.createGain();
   for (const [n, g] of gains()) g.gain.value = BASE[n] * vol[n];
+  if (silent) master.gain.value = 0;
   sfx.connect(master);
   amb.connect(master);
   mus.connect(master);
@@ -47,6 +49,7 @@ export async function initAudio() {
 const SONGS = ['noir', 'orchestra', 'rush', 'cute', 'moonwalk', 'tram', 'woc'];
 const song = new Audio();
 song.preload = 'none';
+song.muted = silent;
 let track = -1, wanted = false;
 song.onended = () => cue((track + 1) % SONGS.length);
 function cue(i) {

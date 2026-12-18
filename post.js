@@ -8,7 +8,7 @@ precision highp float;
 varying vec2 vUv;
 uniform sampler2D tColor, tNormal, tDepth;
 uniform vec2 texel;
-uniform float near, far, thick;
+uniform float near, far, thick, fogNear, fogFar;
 uniform vec3 ink;
 float invDepth(vec2 uv){
   float z = texture2D(tDepth, uv).x * 2. - 1.;
@@ -29,6 +29,7 @@ void main(){
     e = max(e, smoothstep(.25, .45, 1. - dot(nrm(vUv + d), n0)));
     e = max(e, smoothstep(.25, .45, 1. - dot(nrm(vUv - d), n0)));
   }
+  e *= 1. - 0.85 * smoothstep(fogNear, fogFar, 1. / w0);
   gl_FragColor = vec4(mix(col.rgb, ink, e), 1.);
   #include <colorspace_fragment>
 }`;
@@ -43,7 +44,7 @@ export function createPost(renderer) {
     vertexShader: vert, fragmentShader: frag, depthTest: false, depthWrite: false,
     uniforms: {
       tColor: { value: colorRT.texture }, tNormal: { value: normalRT.texture }, tDepth: { value: normalRT.depthTexture },
-      texel: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 100 }, thick: { value: 1.6 },
+      texel: { value: new THREE.Vector2() }, near: { value: 0.1 }, far: { value: 100 }, thick: { value: 1.6 }, fogNear: { value: 1e6 }, fogFar: { value: 2e6 },
       ink: { value: new THREE.Color('#121212') },
     },
   }));
@@ -63,6 +64,8 @@ export function createPost(renderer) {
   function render(scene, camera) {
     u.near.value = camera.near;
     u.far.value = camera.far;
+    u.fogNear.value = scene.fog?.near ?? 1e6;
+    u.fogFar.value = scene.fog?.far ?? 2e6;
     const bg = scene.background;
     scene.background = null;
     scene.overrideMaterial = normalMat;
@@ -80,5 +83,5 @@ export function createPost(renderer) {
     renderer.render(quadScene, quadCam);
   }
 
-  return { setSize, render };
+  return { setSize, render, uniforms: u };
 }

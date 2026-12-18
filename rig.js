@@ -136,9 +136,15 @@ export class Climber {
   candidate(i, level) {
     const l = this.limbs[i];
     const r = this.rootOf(l);
-    for (const p of l.prev ? [l.target] : [l.target, l.end]) {
-      const near = level.nearest(p.x, p.y, SNAP);
-      if (near && Math.hypot(near.x - r.x, near.y - r.y) <= this.reach2D(l, near.z + l.p.off[2]) + 0.1 && this.legOk(l, near.x, near.y)) return near;
+    for (const p of [l.end, l.target]) {
+      const sz = level.surfaceAt ? level.surfaceAt(p.x, p.y) : null;
+      let best = null, bd = 1e9;
+      for (const n of level.nearAll(p.x, p.y, SNAP)) {
+        if (Math.hypot(n.x - r.x, n.y - r.y) > this.reach2D(l, n.z + l.p.off[2]) + 0.1 || !this.legOk(l, n.x, n.y)) continue;
+        const d = Math.hypot(n.d, sz === null ? 0 : (n.z - sz) * 0.6);
+        if (d < bd) { bd = d; best = n; }
+      }
+      if (best) return best;
     }
     return null;
   }
@@ -357,10 +363,12 @@ export class Climber {
     mesh([...buildHead(), ...buildHat()], head);
     this.flaps = [-1, 1].map(s => {
       const pivot = new THREE.Group();
-      pivot.position.set(s * 0.132, 0, 0);
-      mesh(buildFlap(s), pivot);
+      pivot.position.set(s * 0.13, 0.008, 0);
       head.add(pivot);
-      return { s, pivot, pitch: 0, roll: 0, vp: 0, vr: 0, prev: null, v: new THREE.Vector3(), a: new THREE.Vector3() };
+      const skin = mesh(buildFlap(s).map(geo => geo.translate(pivot.position.x, pivot.position.y, 0)), head);
+      skin.frustumCulled = false;
+      const P = skin.geometry.attributes.position, N = skin.geometry.attributes.normal;
+      return { s, pivot, skin, rest: P.array.slice(), restN: N.array.slice(), pitch: 0, roll: 0, vp: 0, vr: 0, prev: null, v: new THREE.Vector3(), a: new THREE.Vector3() };
     });
 
     for (const l of this.limbs) {
@@ -472,8 +480,16 @@ export class Climber {
         const tr = l.drain >= 0.05 ? 0.022 * Math.max(0, 1 - l.stamina / 0.35) ** 1.5 + (l.stamina <= 0 ? 0.01 : 0) : 0;
         if (tr) C.x += (Math.random() - 0.5) * tr, C.y += (Math.random() - 0.5) * tr;
       } else {
-        const ez = Math.max(this.z - (l.arm ? 0.1 : 0.12), level.depthAt(l.end.x, l.end.y, 0.06) + 0.08);
-        l.endZ += (ez - l.endZ) * Math.min(1, dt * 12);
+        const solid = level.depthAt(l.end.x, l.end.y, 0.06) + 0.08;
+        let ez = Math.max(this.z - (l.arm ? 0.1 : 0.12), solid);
+        if (level.surfaceAt) {
+          const rz = this.rootZ(l), reach = l.p.max * 0.75;
+          const sz = level.surfaceAt(l.end.x, l.end.y) + 0.06;
+          if (sz < rz + 0.45) ez = Math.max(solid, sz, rz - reach);
+          const n = l.dragging && level.nearest(l.end.x, l.end.y, SNAP);
+          if (n) ez += (n.z + l.p.off[2] - ez) * (1 - n.d / SNAP) ** 2;
+        }
+        l.endZ += (ez - l.endZ) * Math.min(1, dt * 9);
         C.set(l.end.x, l.end.y, l.endZ);
       }
       dir.subVectors(C, A);
@@ -534,18 +550,37 @@ export class Climber {
       f.a.lerp(_fa.subVectors(_fv, f.v).divideScalar(dt), 0.35);
       f.v.copy(_fv);
       _fg.set(0, -G, 0).sub(f.a).applyQuaternion(inv).normalize();
-      const tp = clamp(Math.atan2(-_fg.z, -_fg.y), -1.1, 1.1);
-      const tr = f.s * clamp(f.s * Math.atan2(_fg.x, Math.hypot(_fg.y, _fg.z)), 0, 1.2);
+      const tp = clamp(Math.atan2(-_fg.z, -_fg.y), -0.75, 0.75);
+      const tr = f.s * clamp(f.s * Math.atan2(_fg.x, Math.hypot(_fg.y, _fg.z)), 0, 0.8);
       f.vp += (90 * (tp - f.pitch) - 6 * f.vp) * k;
       f.vr += (90 * (tr - f.roll) - 6 * f.vr) * k;
-      f.pitch = clamp(f.pitch + f.vp * k, -1.1, 1.1);
+      f.pitch = clamp(f.pitch + f.vp * k, -0.75, 0.75);
       f.roll += f.vr * k;
       if (f.s * f.roll < -0.02) { f.roll = -0.02 * f.s; f.vr *= -0.3; }
       f.pivot.rotation.set(f.pitch, 0, f.roll);
+      bendFlap(f);
     }
   }
 }
 const _up = new THREE.Vector3(0, 1, 0), _fq = new THREE.Quaternion();
+// the flap is one surface with the hat: its top rows stay on the rim, lower rows turn with the hinge
+const _bq = new THREE.Quaternion(), _bv = new THREE.Vector3(), _br = new THREE.Vector3(), _bn = new THREE.Vector3();
+function bendFlap(f) {
+  const P = f.skin.geometry.attributes.position, N = f.skin.geometry.attributes.normal, o = f.pivot.position;
+  _bq.setFromEuler(f.pivot.rotation);
+  for (let i = 0, j = 0; i < P.count; i++, j += 3) {
+    _bv.set(f.rest[j] - o.x, f.rest[j + 1] - o.y, f.rest[j + 2] - o.z);
+    const w = THREE.MathUtils.smoothstep(-_bv.y, -0.005, 0.07);
+    _br.copy(_bv).applyQuaternion(_bq);
+    _bv.lerp(_br, w);
+    P.setXYZ(i, _bv.x + o.x, _bv.y + o.y, _bv.z + o.z);
+    _bn.set(f.restN[j], f.restN[j + 1], f.restN[j + 2]);
+    _br.copy(_bn).applyQuaternion(_bq);
+    _bn.lerp(_br, w).normalize();
+    N.setXYZ(i, _bn.x, _bn.y, _bn.z);
+  }
+  P.needsUpdate = N.needsUpdate = true;
+}
 const _hq = new THREE.Quaternion(), _fp = new THREE.Vector3(), _fv = new THREE.Vector3(), _fa = new THREE.Vector3(), _fg = new THREE.Vector3();
 
 const _d = new THREE.Vector3(), _b = new THREE.Vector3();
@@ -716,7 +751,7 @@ function buildHat() {
     dome.reverse();
     part(h, tubeGeo(pts, [0.0035, 0.0035], { seg: 5 }).rotateY(ry), HAT_SEAM, [0, 0, 0], tilt, S);
   }
-  part(h, blob(0.016, 0.01, 0.016, 2), HAT_SEAM, [0, 0.178, 0], tilt, S);
+  part(h, blob(0.016, 0.01, 0.016, 2), HAT_SEAM, [0, 0.178 * Math.cos(tilt[0]), 0.178 * Math.sin(tilt[0])], tilt, S);
   const brim = blob(0.13, 0.05, 0.032, 3, 0, 22, 12);
   bend(brim, -4);
   part(h, fuzz(brim, 0.003), FUR, [0, 0.058, -0.146], [-0.2, 0, 0]);
@@ -726,12 +761,13 @@ function buildHat() {
 // fur lining peeking round the fabric shell, and a chin strap with a snap
 function buildFlap(s) {
   const f = [], shape = (geo, cx, cy) => warp(geo.translate(s * cx, cy, 0), v => {
-    const t = THREE.MathUtils.clamp(-v.y / 0.21, 0, 1);
+    const t = THREE.MathUtils.clamp(-v.y / 0.21, 0, 1), top = THREE.MathUtils.smoothstep(v.y, -0.08, 0.02);
     v.z = v.z * (1 - 0.3 * t) - 0.012 * t;
     v.x -= s * 2.6 * v.z * v.z;
+    v.x -= s * (0.022 + 0.6 * v.y) * top;
   });
-  part(f, fuzz(shape(blob(0.024, 0.106, 0.088, 3.2, 0, 18, 14), 0.01, -0.098), 0.0025), FUR);
-  part(f, shape(blob(0.015, 0.1, 0.082, 3.2, 0, 18, 14), 0.025, -0.094), HAT);
+  part(f, fuzz(shape(blob(0.024, 0.13, 0.088, 3.2, 0, 18, 14), 0.008, -0.075), 0.0025), FUR);
+  part(f, shape(blob(0.015, 0.126, 0.084, 3.2, 0, 18, 14), 0.022, -0.07), HAT);
   part(f, blob(0.006, 0.045, 0.01, 3), HAT, [s * 0.02, -0.225, -0.035]);
   part(f, blob(0.009, 0.009, 0.009, 2), METAL, [s * 0.022, -0.265, -0.035]);
   return f;

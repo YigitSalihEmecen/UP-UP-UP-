@@ -6,10 +6,12 @@ import * as net from './net.js';
 
 const LEVELS = {
   tree: { name: 'TREE', color: '#3BB273', load: () => import('./levels/tree.js') },
-  building: { name: 'BUILDING', color: '#E06A4C', load: () => import('./levels/building.js') },
+  building: { name: 'NYC', color: '#E06A4C', load: () => import('./levels/building.js') },
   church: { name: 'CHURCH', color: '#9B5CFF', load: () => import('./levels/church.js') },
   mountain: { name: 'MOUNTAIN', color: '#3DA5D9', load: () => import('./levels/mountain.js') },
   empire: { name: 'EMPIRE STATE', color: '#F2B33D', load: () => import('./levels/empire.js') },
+  eiffel: { name: 'EIFFEL', color: '#B5774E', load: () => import('./levels/eiffel.js') },
+  pisa: { name: 'PISA', color: '#E9CF8E', load: () => import('./levels/pisa.js') },
 };
 const savedPick = (() => { try { return localStorage.getItem('level'); } catch { return null; } })();
 
@@ -23,7 +25,8 @@ const post = createPost(renderer);
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(34, 1, 0.5, 200);
-scene.add(new THREE.AmbientLight('#ffffff', 1.25));
+const ambient = new THREE.AmbientLight('#ffffff', 1.25);
+scene.add(ambient);
 const sun = new THREE.DirectionalLight('#ffffff', 2.6);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -163,13 +166,76 @@ function loadLevel(key) {
     level?.dispose();
     S.levelKey = key;
     level = mod.build(scene);
+    bakeSurface(level);
+    camera.far = level.camFar ?? 200;
+    camera.updateProjectionMatrix();
     Object.defineProperty(level, 'isHost', { get: auth });
     level.emit = dispatch;
     scene.background = new THREE.Color(level.sky);
+    scene.fog = level.fog ?? null;
+    post.uniforms.ink.value.set(level.ink ?? '#121212');
+    const L = level.lights ?? {};
+    ambient.color.set(L.ambient?.[0] ?? '#ffffff'); ambient.intensity = L.ambient?.[1] ?? 1.25;
+    sun.color.set(L.sun?.[0] ?? '#ffffff'); sun.intensity = L.sun?.[1] ?? 2.6;
     buildMeter();
     respawn(true);
     delete pending[key];
   })());
+}
+
+// one ortho snapshot of the level's front surface, so a free hand or foot can glide over its real shape
+function bakeSurface(lv) {
+  const R = 0.05, [ZMIN, ZMAX] = lv.depthRange ?? [-4, 6], X0 = -12, X1 = 12, Y0 = -1.5;
+  const Y1 = Math.max(...lv.sections.map(s => s.y)) + 16;
+  const W = Math.round((X1 - X0) / R), H = Math.min(4096, Math.round((Y1 - Y0) / R));
+  const cam = new THREE.OrthographicCamera(X0, X1, Y0 + H * R, Y0, 0.5, ZMAX - ZMIN + 1);
+  cam.position.set(0, 0, ZMAX + 0.5);
+  cam.updateMatrixWorld();
+  const rt = new THREE.WebGLRenderTarget(W, H);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    vertexShader: `varying float vZ; varying float vUp;
+      #include <common>
+      void main() {
+        #include <begin_vertex>
+        #include <project_vertex>
+        vec4 wp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          wp = instanceMatrix * wp;
+        #endif
+        vZ = (modelMatrix * wp).z;
+        vec3 n = normal;
+        #ifdef USE_INSTANCING
+          n = mat3(instanceMatrix) * n;
+        #endif
+        vUp = normalize(mat3(modelMatrix) * n).y;
+      }`,
+    fragmentShader: `varying float vZ; varying float vUp;
+      void main() {
+        if (vUp > 0.9) discard;
+        float q = floor(clamp((vZ - ${ZMIN.toFixed(1)}) / ${(ZMAX - ZMIN).toFixed(1)}, 0.0, 1.0) * 65535.0 + 0.5);
+        gl_FragColor = vec4(floor(q / 256.0) / 255.0, mod(q, 256.0) / 255.0, 0.0, 1.0);
+      }`,
+  });
+  const hidden = scene.children.filter(o => o !== lv.root && o.visible);
+  hidden.forEach(o => o.visible = false);
+  const bg = scene.background, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+  scene.background = null; scene.overrideMaterial = mat;
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
+  const px = new Uint8Array(W * H * 4);
+  renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
+  renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha);
+  scene.background = bg; scene.overrideMaterial = null;
+  hidden.forEach(o => o.visible = true);
+  rt.dispose(); mat.dispose();
+  const field = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) field[i] = px[i * 4 + 3] ? ZMIN + (px[i * 4] * 256 + px[i * 4 + 1]) / 65535 * (ZMAX - ZMIN) : ZMIN;
+  const at = (x, y) => {
+    const fx = THREE.MathUtils.clamp((x - X0) / R - 0.5, 0, W - 1.001), fy = THREE.MathUtils.clamp((y - Y0) / R - 0.5, 0, H - 1.001);
+    const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, i = iy * W + ix;
+    return (field[i] * (1 - tx) + field[i + 1] * tx) * (1 - ty) + (field[i + W] * (1 - tx) + field[i + W + 1] * tx) * ty;
+  };
+  lv.surfaceAt = (x, y, r = 0.05) => Math.max(at(x, y), at(x + r, y), at(x - r, y), at(x, y + r), at(x, y - r));
 }
 
 function respawn(quiet) {
@@ -872,7 +938,8 @@ function tick() {
   camera.position.y += (Math.random() - 0.5) * S.shake;
   camera.lookAt(focus.x, focus.y, 0.4 + (playing ? focus.z : 0));
   if (window.camOverride) { const c = window.camOverride; camera.position.set(...c.p); camera.lookAt(...c.t); }
-  sun.position.set(focus.x - 6, focus.y + 10, 12);
+  const so = level.sunOffset ?? [-6, 10, 12];
+  sun.position.set(focus.x + so[0], focus.y + so[1], so[2]);
   sun.target.position.set(focus.x, focus.y, 0);
 
   reticle.lookAt(camera.position); reach.lookAt(camera.position);
@@ -917,6 +984,7 @@ $('#bootTip').textContent = 'TIP · ' + TIPS[Math.floor(Math.random() * TIPS.len
 let bootShown = 0, bootTarget = 0;
 const bootStep = (p, msg) => { bootTarget = Math.max(bootTarget, p); if (msg) $('#bootMsg').textContent = msg; };
 (function bootAnim() {
+  if (!$('#bootBar')) return;
   bootShown += (bootTarget - bootShown) * 0.14;
   $('#bootBar').style.width = (bootShown * 100).toFixed(1) + '%';
   $('#bootPct').textContent = Math.round(bootShown * 100) + '%';
@@ -948,5 +1016,6 @@ if (room && room !== sessionStorage.getItem('hosted')) joinRoom(room);
 const bg = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'])));
 bg.onmessage = () => { if (document.hidden && S.role === 'host' && S.mode === 'play') tick(); };
 
-window.game = { rig, camera, get level() { return level; }, S, respawn, loadLevel };
+window.game = { rig, camera, scene, get level() { return level; }, S, respawn, loadLevel };
 if (location.search.includes('bot')) import('./bot.js');
+if (location.search.includes('inspect')) import('./inspect.js');

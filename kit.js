@@ -210,6 +210,16 @@ export function makeKit(scene, { sky }) {
     return out;
   };
   const A = {}, Bp = {};
+  kit.nearAll = (x, y, r) => {
+    const out = [];
+    for (const h of holds) {
+      if (!h.alive) continue;
+      kit.holdPoint(h, 0, A); kit.holdPoint(h, 1, Bp);
+      const [d, u] = segDist(x, y, A.x, A.y, Bp.x, Bp.y);
+      if (d < r) out.push({ hold: h, u, x: A.x + (Bp.x - A.x) * u, y: A.y + (Bp.y - A.y) * u, z: h.z, d });
+    }
+    return out;
+  };
   kit.nearest = (x, y, r) => {
     let best = null, bd = r;
     for (const h of holds) {
@@ -285,21 +295,64 @@ export function makeKit(scene, { sky }) {
 // ---------- shared props ----------
 
 // Pigeons / songbirds that sit until you come close, then flap away.
-export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', size = 1 } = {}) {
+const fold = b => { b.wl.visible = b.wr.visible = false; };
+let wingGeo;
+const wingShape = () => {
+  if (wingGeo) return wingGeo;
+  const pts = [[0, 0.05], [0.07, 0.065], [0.15, 0.05], [0.23, 0.0], [0.2, -0.025], [0.17, -0.02], [0.18, -0.055], [0.14, -0.05], [0.13, -0.085], [0.09, -0.075], [0.07, -0.11], [0.03, -0.09], [0, -0.1]];
+  wingGeo = new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y))));
+  wingGeo.rotateX(Math.PI / 2);
+  return wingGeo;
+};
+export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', neck, size = 1 } = {}) {
+  neck ??= color === '#9AA0AE' ? '#7FA39B' : color;
+  const mBody = toon(color), mWing = toon(wing, { side: THREE.DoubleSide }), mNeck = toon(neck), mEye = toon('#1B1B22'), mBeak = toon('#F2A65A');
+  const part = (geo, mat, g, sx, sy, sz, x, y, z) => { const m = kit.mesh(geo, mat, g); m.scale.set(sx * size, sy * size, sz * size); m.position.set(x * size, y * size, z * size); return m; };
+  const bodyGeo = (() => {
+    const prof = [[0, -0.135], [0.022, -0.125], [0.042, -0.095], [0.058, -0.045], [0.066, 0.0], [0.063, 0.035], [0.052, 0.065], [0.04, 0.085], [0.032, 0.1], [0.026, 0.115], [0, 0.12]];
+    const geo = new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 24);
+    const cb = new THREE.Color(color), cn = new THREE.Color(neck), cw = new THREE.Color(wing), c = new THREE.Color(), pos = geo.attributes.position, col = [];
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      c.copy(cb).lerp(cn, THREE.MathUtils.smoothstep(y, 0.04, 0.08)).lerp(cw, THREE.MathUtils.smoothstep(-y, 0.08, 0.12));
+      col.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.scale(0.9, 1, 1);
+    geo.rotateX(Math.PI / 3);
+    return geo;
+  })();
+  const mVert = toon('#fff', { vertexColors: true }), mWhite = toon('#F4F1EA'), mFoot = toon('#E8806A');
   const birds = spots.map(([x, y, z]) => {
     const g = new THREE.Group();
-    const body = kit.mesh(GEO.sph, toon(color), g); body.scale.set(0.16 * size, 0.12 * size, 0.22 * size);
-    const head = kit.mesh(GEO.sph, toon(color), g); head.scale.setScalar(0.09 * size); head.position.set(0, 0.08 * size, 0.1 * size);
-    const beak = kit.mesh(GEO.cone, toon('#F2A65A'), g); beak.scale.set(0.03 * size, 0.06 * size, 0.03 * size); beak.rotation.x = Math.PI / 2; beak.position.set(0, 0.07 * size, 0.16 * size);
-    const wl = kit.mesh(GEO.box, toon(wing), g), wr = kit.mesh(GEO.box, toon(wing), g);
-    for (const [w, s] of [[wl, -1], [wr, 1]]) { w.scale.set(0.18 * size, 0.02, 0.14 * size); w.position.set(s * 0.1 * size, 0.03, 0); }
+    part(bodyGeo, mVert, g, 1, 1, 1, 0, 0.01, 0);
+    part(GEO.sph, mBody, g, 0.09, 0.088, 0.092, 0, 0.09, 0.1);
+    const beak = part(GEO.cone, mBeak, g, 0.02, 0.045, 0.017, 0, 0.083, 0.15); beak.rotation.x = Math.PI / 2 + 0.3;
+    part(GEO.sph, mWhite, g, 0.022, 0.016, 0.02, 0, 0.094, 0.138);
+    for (const s of [-1, 1]) {
+      part(GEO.sph, mEye, g, 0.024, 0.024, 0.02, s * 0.034, 0.1, 0.124);
+      part(GEO.sph, mWhite, g, 0.008, 0.008, 0.006, s * 0.04, 0.106, 0.131);
+      const pad = part(GEO.sph, mWing, g, 0.026, 0.05, 0.13, s * 0.048, 0.015, -0.035); pad.rotation.x = -0.42; pad.rotation.z = s * -0.12;
+      part(GEO.box, mFoot, g, 0.012, 0.03, 0.012, s * 0.025, -0.045, 0.0);
+      part(GEO.box, mFoot, g, 0.012, 0.008, 0.035, s * 0.025, -0.058, 0.012);
+    }
+    const tail = part(GEO.sph, mWing, g, 0.05, 0.012, 0.085, 0, -0.035, -0.14); tail.rotation.x = -0.35;
+    const wings = [-1, 1].map(s => {
+      const pivot = new THREE.Group(); pivot.position.set(s * 0.055 * size, 0.04 * size, 0.04 * size); g.add(pivot);
+      const w = kit.mesh(wingShape(), mWing, pivot); w.scale.set(s * size * 0.55, size, size * 0.55);
+      return pivot;
+    });
+    const [wl, wr] = wings;
     g.position.set(x, y + 0.06, z);
     g.rotation.order = 'YXZ';
     g.rotation.y = Math.random() * 6;
     kit.root.add(g);
-    return { g, wl, wr, home: g.position.clone(), homeRot: g.rotation.y, fly: -1, v: new THREE.Vector3(), seed: Math.random() * 10 };
+    const b = { g, wl, wr, home: g.position.clone(), homeRot: g.rotation.y, fly: -1, v: new THREE.Vector3(), seed: Math.random() * 10 };
+    fold(b);
+    return b;
   });
   const launch = (b, fromX) => {
+    b.wl.visible = b.wr.visible = true;
     b.fly = 0;
     b.v.set((b.home.x > fromX ? 1 : -1) * (2 + Math.random() * 2), 2.5 + Math.random() * 2, 1 + Math.random() * 2);
     b.g.rotation.set(0, Math.atan2(b.v.x, b.v.z), 0);
@@ -319,9 +372,9 @@ export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', size = 
         b.g.position.addScaledVector(b.v, dt);
         b.v.y += dt * 0.5;
         const f = Math.sin(b.fly * 40) * 0.9;
-        b.wl.rotation.z = f; b.wr.rotation.z = -f;
+        b.wl.rotation.z = -f; b.wr.rotation.z = f;
       } else if (rig && Math.hypot(rig.pos.x - b.home.x, rig.pos.y - b.home.y) > 6) {
-        b.fly = -1; b.g.position.copy(b.home); b.wl.rotation.z = b.wr.rotation.z = 0;
+        b.fly = -1; b.g.position.copy(b.home); fold(b);
       }
     }
   });
