@@ -4,7 +4,7 @@ import { audioOut, honk } from '../audio.js';
 import { makeWind } from '../wind.js';
 
 const C = {
-  lime: '#E7DDC8', limeLight: '#F2EBDC', limeDark: '#CFC3A8', granite: '#3B3634', alu: '#C7CDD5', aluDark: '#8E97A4',
+  lime: '#E7DDC8', limeLight: '#F2EBDC', limeDark: '#CFC3A8', granite: '#3B3634', alu: '#C7CDD5', aluLight: '#E4E8EE', aluDark: '#8E97A4',
   bronze: '#B07A35', bronzeDark: '#5E3F1E', steel: '#4A4F5C', ink: '#1C1C1C', glassDark: '#25303F',
   sidewalk: '#D3CEC3', curb: '#BDB7AA', asphalt: '#3A3A42', cream: '#F6EFE0', plant: '#3BB273', wood: '#C99A62',
   cab: '#FFC82E', red: '#E8372B', pink: '#FF4D6D', yellow: '#FFE14D', blue: '#3D5AFE', sky: '#8FD3FF',
@@ -34,19 +34,32 @@ function stoneTex(w, h, base, seed) {
     for (let row = 0; row < 4; row++) { g.fillRect(0, row * 64, W, 2); for (let c = -1; c < 3; c++) g.fillRect(c * 128 + (row % 2 ? 64 : 0), row * 64, 2, 64); }
   }, [w / 2.4, h / 2.4]);
 }
-const spandrelTex = () => canvasTex(128, 128, (g, W, H) => {
-  const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, '#C4CBD4'); gr.addColorStop(1, '#8D97A5');
-  g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  g.strokeStyle = '#5F6977'; g.lineWidth = 5; g.strokeRect(5, 5, W - 10, H - 10);
-  g.lineWidth = 6;
-  for (let i = 0; i < 4; i++) { const y = H * 0.8 - i * 21; g.beginPath(); g.moveTo(16, y + 16); g.lineTo(W / 2, y - 12); g.lineTo(W - 16, y + 16); g.stroke(); }
-  g.fillStyle = '#F2F5F8'; g.fillRect(W / 2 - 3, 12, 6, H - 24);
-});
+const glassMat = map => {
+  const m = toon('#fff', { map });
+  m.onBeforeCompile = sh => {
+    sh.vertexShader = 'varying vec3 vWPos;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      vec4 wp4 = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        wp4 = instanceMatrix * wp4;
+      #endif
+      vWPos = (modelMatrix * wp4).xyz;`);
+    sh.fragmentShader = 'varying vec3 vWPos;\n' + sh.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 gV = normalize(vViewPosition), gN = normalize(normal), gR = reflect(-gV, gN);
+      vec3 gUp = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+      float gSky = dot(gR, gUp) * 0.5 + 0.5;
+      float gCloud = sin(vWPos.x * 0.7 + gR.x * 4.0) * sin(vWPos.y * 0.45 - gR.y * 3.0 + 1.3);
+      vec3 gRefl = mix(vec3(0.14, 0.22, 0.42), vec3(0.74, 0.85, 1.0), smoothstep(0.3, 0.9, gSky + gCloud * 0.12));
+      float gFres = pow(1.0 - max(dot(gN, gV), 0.0), 3.0);
+      float gBand = sin(vWPos.x * 0.8 + vWPos.y * 0.55 + gR.x * 7.0 - gR.y * 4.0);
+      float gSheen = smoothstep(0.86, 0.99, gBand) * 0.22;
+      outgoingLight = mix(outgoingLight, gRefl, 0.3 + 0.5 * gFres) + gSheen;
+      #include <opaque_fragment>`);
+  };
+  return m;
+};
 const glassTex = wet => canvasTex(64, 128, (g, W, H) => {
   const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#5B7CC4'); gr.addColorStop(0.55, '#26407F'); gr.addColorStop(1, '#192A5E');
   g.fillStyle = gr; g.fillRect(0, 0, W, H);
-  g.fillStyle = 'rgba(255,255,255,0.32)'; g.beginPath(); g.moveTo(6, H * 0.64); g.lineTo(26, H * 0.36); g.lineTo(36, H * 0.36); g.lineTo(16, H * 0.64); g.fill();
-  g.fillStyle = 'rgba(255,255,255,0.18)'; g.beginPath(); g.moveTo(30, H * 0.72); g.lineTo(52, H * 0.42); g.lineTo(57, H * 0.42); g.lineTo(35, H * 0.72); g.fill();
   if (wet) {
     const r = rng(9);
     g.fillStyle = 'rgba(255,255,255,0.85)';
@@ -111,6 +124,27 @@ export function build(scene) {
     _e.setFromQuaternion(_q.setFromUnitVectors(UP, _v.normalize()));
     batch.add('cyl', (ax + bx) / 2, (ay + by) / 2, (az + bz) / 2, r * 2, len, r * 2, color, [_e.x, _e.y, _e.z]);
   };
+  const bb = (x1, x2, y1, y2, z1, z2, c) => B.add('box', (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2, x2 - x1, y2 - y1, z2 - z1, c);
+  const spandrel = (x1, x2, y1, y2, z) => {
+    const w = x2 - x1, h = y2 - y1, cx = (x1 + x2) / 2, f = 0.05;
+    bb(x1, x2, y1, y2, z, z + 0.015, C.aluDark);
+    bb(x1, x2, y2 - f, y2, z, z + 0.06, C.alu);
+    bb(x1, x2, y1, y1 + f, z, z + 0.06, C.alu);
+    bb(x1, x1 + f, y1, y2, z, z + 0.05, C.alu);
+    bb(x2 - f, x2, y1, y2, z, z + 0.05, C.alu);
+    const tiers = 4, th = (h - 2 * f) * 0.62 / tiers;
+    for (let i = 0; i < tiers; i++) {
+      const hw = w * (0.34 - i * 0.07), ty = y1 + f + i * th;
+      bb(cx - hw, cx + hw, ty, ty + th, z, z + 0.03 + i * 0.012, i % 2 ? C.alu : C.aluLight);
+    }
+    bb(cx - 0.018, cx + 0.018, y1 + f, y2 - f, z, z + 0.055, C.aluLight);
+    const fx = w * 0.36;
+    for (const sgn of [-1, 1]) for (let i = 0; i < 3; i++) {
+      const x = cx + sgn * (fx + i * 0.045);
+      if (Math.abs(x - cx) > w / 2 - f - 0.02) continue;
+      bb(x - 0.012, x + 0.012, y1 + f, y2 - f, z, z + 0.035, C.alu);
+    }
+  };
   // textured boxes instanced, one draw call per material
   const insts = new Map();
   const inst = (mat, x1, x2, y1, y2, z1, z2, color = '#fff') => (insts.get(mat) ?? insts.set(mat, []).get(mat)).push([x1, x2, y1, y2, z1, z2, color]);
@@ -127,9 +161,8 @@ export function build(scene) {
     }
   };
   const M = {
-    spandrel: toon('#fff', { map: spandrelTex() }),
-    glass: toon('#fff', { map: glassTex(false) }),
-    wet: toon('#fff', { map: glassTex(true) }),
+    glass: glassMat(glassTex(false)),
+    wet: glassMat(glassTex(true)),
     shop: toon('#CFE9F7', { transparent: true, opacity: 0.22, depthWrite: false }),
   };
   const glassTint = () => ['#FFFFFF', '#E8EEFF', '#D6E0FA'][Math.floor(rand() * 3)];
@@ -304,7 +337,7 @@ export function build(scene) {
     const y0 = 4.46 + f * 2.97;
     row.forEach((code, j) => {
       const bx = PB[j];
-      inst(M.spandrel, bx - 0.75, bx + 0.75, y0 + 0.06, y0 + 0.86, PZ, PZ + 0.025);
+      spandrel(bx - 0.75, bx + 0.75, y0 + 0.06, y0 + 0.86, PZ);
       inst(M.glass, bx - 0.75, bx + 0.75, y0 + 0.96, y0 + 2.62, PZ, PZ + 0.02, glassTint());
       deco(bx - 0.03, bx + 0.03, y0 + 0.96, y0 + 2.62, PZ, PZ + 0.06, C.alu);
       deco(bx - 0.75, bx + 0.75, y0 + 1.76, y0 + 1.82, PZ, PZ + 0.06, C.alu);
@@ -376,8 +409,31 @@ export function build(scene) {
     const y0 = TY + f * FH;
     row.forEach((code, j) => {
       const b = BAYS[j];
-      inst(M.spandrel, b - 0.54, b + 0.54, y0 + 0.04, y0 + 0.92, SZ, SZ + 0.025);
-      inst(code.includes('w') ? M.wet : M.glass, b - 0.54, b + 0.54, y0 + 0.98, y0 + 2.92, SZ, SZ + 0.02, glassTint());
+      spandrel(b - 0.54, b + 0.54, y0 + 0.04, y0 + 0.92, SZ);
+      const lit = !code.includes('w') && rand() < 0.18;
+      inst(code.includes('w') ? M.wet : M.glass, b - 0.54, b + 0.54, y0 + 0.98, y0 + 2.92, SZ, SZ + 0.02, lit ? '#FFE3A3' : glassTint());
+      if (!code.includes('w') && rand() < 0.3) {
+        const drop = y0 + 2.9 - (0.25 + rand() * 0.6);
+        bb(b - 0.5, b + 0.5, drop, y0 + 2.9, SZ + 0.02, SZ + 0.026, lit ? '#F6E7C8' : '#E9EDF2');
+        for (let yy = y0 + 2.86; yy > drop + 0.04; yy -= 0.07) bb(b - 0.5, b + 0.5, yy - 0.006, yy, SZ + 0.026, SZ + 0.03, '#C9CFD8');
+        bb(b - 0.52, b + 0.52, drop - 0.025, drop, SZ + 0.02, SZ + 0.035, '#AEB6C2');
+      }
+      if (!/[sLa]/.test(code) && f < 6 && rand() < 0.45) {
+        bb(b - 0.42, b + 0.42, y0 + 0.98, y0 + 1.1, SZ + 0.02, SZ + 0.16, '#8A5A3C');
+        bb(b - 0.43, b + 0.43, y0 + 1.1, y0 + 1.12, SZ + 0.015, SZ + 0.17, '#6E4630');
+        for (let i = 0; i < 7; i++) {
+          const fx = b - 0.36 + i * 0.12;
+          B.add('sph', fx, y0 + 1.17 + rand() * 0.04, SZ + 0.09, 0.13, 0.11, 0.11, '#4F9A4A');
+          B.add('sph', fx + (rand() - 0.5) * 0.04, y0 + 1.24 + rand() * 0.05, SZ + 0.1 + rand() * 0.04, 0.07, 0.07, 0.07, ['#FF6B8B', '#FFD15C', '#FFFFFF', '#FF8A3D'][Math.floor(rand() * 4)]);
+        }
+      }
+      if (f === 2 && j === 6) {
+        B.add('sph', b - 0.2, y0 + 1.1, SZ + 0.03, 0.2, 0.22, 0.04, C.ink);
+        B.add('sph', b - 0.2, y0 + 1.26, SZ + 0.03, 0.13, 0.12, 0.04, C.ink);
+        for (const ex of [-0.045, 0.045]) B.add('cone8', b - 0.2 + ex, y0 + 1.33, SZ + 0.03, 0.04, 0.06, 0.02, C.ink);
+        for (const ex of [-0.025, 0.025]) B.add('sph', b - 0.2 + ex, y0 + 1.27, SZ + 0.052, 0.022, 0.016, 0.01, '#FFD15C');
+        B.add('box', b - 0.08, y0 + 1.05, SZ + 0.03, 0.12, 0.02, 0.02, C.ink, [0, 0, 0.6]);
+      }
       deco(b - 0.54, b + 0.54, y0 + 1.93, y0 + 1.98, SZ, SZ + 0.05, C.alu);
       if (f < 6) deco(b - 0.55, b + 0.55, y0 + 2.92, y0 + 2.98, SZ, SZ + 0.06, C.aluDark);
       if (code.includes('L')) looseSill(b - 0.55, b + 0.55, y0 + 0.98, SZ);
@@ -426,22 +482,22 @@ export function build(scene) {
     const mv = k.mover(GX, GY, t => 0.42 * Math.sin(t * 1.1));
     mv.group.userData.off = [GX, GY];
     const G = mv.batch, Z1 = SZ + 0.15, Z2 = SZ + 0.75;
-    G.add('box', 0, 21.67, ZC, 2.0, 0.1, Z2 - Z1, C.steel);
-    G.add('box', 0, 21.82, Z1 + 0.015, 2.0, 0.4, 0.03, C.cab);
+    G.add('box', 0, 21.67, ZC, 1.94, 0.1, Z2 - Z1 - 0.06, C.steel);
+    G.add('box', 0, 21.82, Z1 + 0.015, 1.94, 0.4, 0.03, C.cab);
     for (const s of [-1, 1]) G.add('box', s * 0.985, 21.82, ZC, 0.03, 0.4, Z2 - Z1, C.cab);
-    for (const x of [-0.97, 0, 0.97]) for (const z of [Z1 + 0.02, Z2 - 0.02]) G.add('box', x, 22.22, z, 0.04, 1.0, 0.04, C.steel);
-    for (const z of [Z1 + 0.02, Z2 - 0.02]) for (const y of [22.36, 22.72]) G.add('box', 0, y, z, 2.0, 0.05, 0.05, C.steel);
-    for (const s of [-1, 1]) G.add('box', s * 0.97, 22.72, ZC, 0.05, 0.05, Z2 - Z1, C.steel);
+    for (const x of [-0.95, 0, 0.95]) for (const z of [Z1 + 0.05, Z2 - 0.05]) G.add('box', x, 22.22, z, 0.04, 1.0, 0.04, C.steel);
+    for (const z of [Z1 + 0.05, Z2 - 0.05]) for (const y of [22.36, 22.72]) G.add('box', 0, y, z, 1.96, 0.046, 0.046, C.steel);
+    for (const s of [-1, 1]) G.add('box', s * 0.95, 22.72, ZC, 0.05, 0.05, Z2 - Z1 - 0.05, C.steel);
     for (const s of [-1, 1]) {
       G.add('box', s * 0.78, 21.94, ZC, 0.24, 0.44, 0.3, C.red);
-      rod(G, s * 0.97, 22.74, ZC, s * 0.06, 27.72, ZC, 0.018, C.ink);
+      rod(G, s * 0.95, 22.745, ZC, s * 0.06, 27.72, ZC, 0.018, C.ink);
       k.hold(s * 0.95, 22.85, s * 0.12, 27.5, ZC + 0.02, 'plastic', { mover: mv });
     }
     G.add('cyl', -0.45, 21.86, ZC - 0.05, 0.26, 0.28, 0.26, C.blue);
-    G.add('cyl', -0.45, 21.99, ZC - 0.05, 0.22, 0.02, 0.22, '#BFE9FF');
-    G.add('box', 0.3, 22.05, ZC - 0.1, 0.035, 0.6, 0.035, C.wood, [0, 0, 0.45]);
-    G.add('box', 0.43, 22.33, ZC - 0.1, 0.32, 0.05, 0.05, C.ink, [0, 0, 0.45]);
-    slab(-1.0, 1.0, 21.62, 22.02, Z2 - 0.03, Z2, fm(textTex(512, 96, C.cab, C.ink, 'SKY WASH CO.', 54, { spacing: 6 }), C.cab), mv.group);
+    G.add('cyl', -0.45, 22.003, ZC - 0.05, 0.22, 0.006, 0.22, '#BFE9FF');
+    G.add('box', 0.51, 21.99, ZC - 0.1, 0.035, 0.6, 0.035, C.wood, [0, 0, -0.45]);
+    G.add('box', 0.645, 22.27, ZC - 0.1, 0.32, 0.05, 0.05, C.ink, [0, 0, -0.45]);
+    slab(-0.97, 0.97, 21.62, 22.02, Z2 - 0.03, Z2 + 0.004, fm(textTex(512, 96, C.cab, C.ink, 'SKY WASH CO.', 54, { spacing: 6 }), C.cab), mv.group);
     k.hold(-0.95, 22.75, 0.95, 22.75, Z2 - 0.01, 'metal', { mover: mv });
     k.hold(-0.98, 22.02, 0.98, 22.02, Z2, 'metal', { mover: mv });
   }
@@ -572,9 +628,14 @@ export function build(scene) {
     deco(s * LX - 0.025, s * LX + 0.025, CAP, TOPY + 0.35, LZ - 0.03, LZ + 0.03, C.steel);
     rod(B, s * LX, TOPY + 0.35, LZ, 0, TOPY + 0.55, LZ, 0.022, C.steel);
     for (const y of [45.6, 46.9, 48.1, 49.4]) {
-      const back = MZ + (y < ANT ? 0.42 - (y - CAP - 0.9) / 1.8 * 0.12 : 0.15 - (y - ANT) / (51 - ANT) * 0.07);
-      deco(s * LX - 0.02, s * LX + 0.02, y - 0.03, y + 0.03, back, LZ - 0.03, C.steel);
+      const r = y < ANT ? 0.42 - (y - CAP - 0.9) / 1.8 * 0.12 : 0.15 - (y - ANT) / (51 - ANT) * 0.07;
+      rod(B, s * LX, y, LZ - 0.02, s * r * 0.6, y, MZ + r * 0.8, 0.018, C.steel);
+      B.add('box', s * LX, y, LZ - 0.035, 0.07, 0.07, 0.03, C.steel);
     }
+  }
+  for (const y of [45.6, 46.9, 48.1, 49.4]) {
+    const r = y < ANT ? 0.42 - (y - CAP - 0.9) / 1.8 * 0.12 : 0.15 - (y - ANT) / (51 - ANT) * 0.07;
+    B.add('cyl', 0, y, MZ, 2 * r + 0.04, 0.07, 2 * r + 0.04, C.aluDark);
   }
   const rungs = [];
   for (let i = 0; i < 13; i++) {

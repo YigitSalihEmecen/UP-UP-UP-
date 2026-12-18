@@ -712,7 +712,7 @@ export function build(scene) {
   } });
 
   return Object.assign(k, {
-    name: 'BUILDING',
+    name: 'NYC',
     checkpoints: [
       { name: 'STREET', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
       { name: 'BALCONY', y: by, grips: [[-0.35, by + 1.05], [0.35, by + 1.05], [0.25, by], [-0.25, by]] },

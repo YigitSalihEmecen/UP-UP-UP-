@@ -109,8 +109,11 @@ export function build(scene) {
       const off = sm(0, 2.5, Math.abs(x) - halfW(y));
       const r1 = Math.abs(vnoise(x * 0.5, y * 0.4 + 3) * 2 - 1);
       z += -0.34 * inBlocks + off * (1.6 * (fbm(x * 0.22 + 3, y * 0.22) - 0.5) + 0.6 * (r1 - 1));
+      const side = sm(1.2, 3.6, Math.abs(x)), toeTop = 0.5 + 2.1 * side;
+      const toe = Math.max(0, toeTop - y) ** 1.7 * (0.45 + 0.45 * side) * (0.8 + 0.4 * fbm(x * 0.35 + 9, 2));
+      z += toe;
       pos.setXYZ(i, x, y, z);
-      uv.setXY(i, (x + z) * 0.28, y * 0.28);
+      uv.setXY(i, (x + z) * 0.28, (y - toe * 0.6) * 0.28);
       rockColor(x, y, tmpC).lerp(_c.set(P.joint), inBlocks * 0.75);
       if (y > 33 && fbm(x * 0.7, y * 0.7) > 0.52) tmpC.lerp(_c.set(P.snow), sm(33, 37, y) * (1 - inBlocks));
       col[i * 3] = tmpC.r; col[i * 3 + 1] = tmpC.g; col[i * 3 + 2] = tmpC.b;
@@ -420,12 +423,12 @@ export function build(scene) {
 
   // ledge: a grassy shelf, a horn with an old sling
   const lz = Math.max(...[-2.4, -1.2, 0, 1.2, 2].map(x => front(x, LY - 0.5))) + 0.3;
-  for (let x = -2.3; x < 2.1; x += 0.55) B.add('dodo', x + 0.25, LY - 0.18 + rand() * 0.04, lz - 0.28, 0.75 + rand() * 0.2, 0.46, 0.7, ['#9AA2A9', '#A9B0B6', '#8E969D'][Math.floor(rand() * 3)], [0.15 + rand() * 0.2, rand() * 0.6, rand() * 0.2]);
+  for (let x = -2.3; x < 2.1; x += 0.55) for (let j = 0; j < 6; j++) rand();
   k.solidBox(-2.6, 2.2, LY - 0.38, LY, lz);
   k.ledge(-2.4, 2.0, LY, lz + 0.02, 'stone', { cp: 1 });
   for (let i = 0; i < 16; i++) {
     const x = -2.3 + rand() * 4.2, z = lz - 0.32 + rand() * 0.3;
-    B.add('cone8', x, LY + 0.08, z, 0.12, 0.18 + rand() * 0.12, 0.12, i % 2 ? P.grass : '#5FA342', [0, 0, (rand() - 0.5) * 0.6]);
+    rand(); rand(); void x; void z;
   }
   for (const [x, z] of [[-1.1, lz - 0.14], [0.7, lz - 0.22], [1.6, lz - 0.1]]) for (let j = 0; j < 5; j++) B.add('sph', x + Math.cos(j * 1.26) * 0.05, LY + 0.09, z + Math.sin(j * 1.26) * 0.05, 0.05, 0.02, 0.05, '#FFFFFF');
   {
@@ -473,13 +476,60 @@ export function build(scene) {
   // =========================================================
   // SURROUNDINGS: meadow, talus, pines, distant peaks
   // =========================================================
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(220, 90), toon('#9CCB6B'));
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, -0.01, 5); ground.receiveShadow = true; root.add(ground);
+  const ss = THREE.MathUtils.smoothstep;
+  const groundH = (x, z) => {
+    const talus = Math.max(0, 1 - z / 3.2) ** 1.5 * 0.55 * ss(Math.abs(x), 1.8, 4.5);
+    const lump = (Math.sin(x * 0.7) * Math.cos(z * 0.9) + Math.sin(x * 1.9 + z * 1.3) * 0.45 + Math.sin(x * 4.1 - z * 3.3) * 0.15) * 0.09;
+    return talus + lump * ss(Math.hypot(x, z - 1), 2.2, 6);
+  };
+  {
+    const geo = new THREE.PlaneGeometry(220, 90, 440, 180), pos = geo.attributes.position, col = [];
+    const cG = new THREE.Color('#A9A296'), cD = new THREE.Color('#8F887E'), cM = new THREE.Color('#9CCB6B'), cM2 = new THREE.Color('#86B85A'), c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), z = 5 - pos.getY(i);
+      pos.setZ(i, groundH(x, z) - 0.01);
+      const n = Math.sin(x * 3.1 + z * 1.7) * Math.sin(x * 1.3 - z * 2.9);
+      c.copy(cM).lerp(cM2, n * 0.5 + 0.5);
+      c.lerp(cG.clone().lerp(cD, n * 0.5 + 0.5), 1 - ss(z + n * 0.6, 2.2, 5.2));
+      col.push(c.r, c.g, c.b);
+    }
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const ground = new THREE.Mesh(geo, toon('#fff', { vertexColors: true }));
+    ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, 5); ground.receiveShadow = true; root.add(ground);
+  }
   const tr = rng(77);
+  {
+    const outMat = toon('#A39C92', { map: rockTex });
+    for (let i = 0; i < 14; i++) {
+      const sgn = i % 2 ? 1 : -1, x = sgn * (2.6 + tr() * 8), z = 0.7 + tr() * 1.6, w = 1.0 + tr() * 1.8;
+      const m = k.mesh(GEO.dodo, outMat);
+      m.scale.set(w, 0.45 + tr() * 0.5, w * (0.6 + tr() * 0.4));
+      m.position.set(x, groundH(x, z) - 0.12 - tr() * 0.1, z);
+      m.rotation.set((tr() - 0.5) * 0.4, tr() * 6, (tr() - 0.5) * 0.4);
+      m.material = outMat;
+    }
+  }
+  const stones = ['#A39C92', '#8E877D', '#B3ACA2', '#7D776E', '#C2BBB0'];
   for (let i = 0; i < 26; i++) {
     const x = (tr() - 0.5) * 18, z = 0.6 + tr() * 3.5, s = 0.25 + tr() * 0.7;
     if (Math.abs(x) < 1.6 && z < 1.8) continue;
-    B.add('dodo', x, s * 0.3, z, s, s * 0.7, s, ['#A39C92', '#8E877D', '#B3ACA2'][i % 3], [tr() * 3, tr() * 3, 0]);
+    B.add('dodo', x, groundH(x, z) + s * 0.16, z, s, s * 0.7, s, stones[i % 3], [tr() * 3, tr() * 3, 0]);
+  }
+  for (let i = 0; i < 420; i++) {
+    const x = (tr() - 0.5) * 20, z = 0.15 + tr() ** 1.8 * 5.5, s = 0.03 + tr() ** 2 * 0.16;
+    if (Math.abs(x) < 1.1 && z < 1.0) continue;
+    B.add('dodo', x, groundH(x, z) + s * 0.2, z, s, s * (0.45 + tr() * 0.3), s * (0.8 + tr() * 0.4), stones[Math.floor(tr() * 5)], [tr() * 3, tr() * 3, tr() * 3]);
+  }
+  for (let i = 0; i < 30; i++) {
+    const x = (tr() - 0.5) * 16, z = 0.8 + tr() * 4.5, l = 0.25 + tr() * 0.5;
+    if (Math.abs(x) < 1.4 && z < 1.6) continue;
+    B.add('box', x, groundH(x, z) + 0.02, z, l, 0.035, 0.035, ['#7A5236', '#8E6442', '#5E3F2A'][i % 3], [0, tr() * 6, (tr() - 0.5) * 0.3]);
+  }
+  for (let i = 0; i < 220; i++) {
+    const x = (tr() - 0.5) * 26, z = 2.4 + tr() * 7, h = 0.1 + tr() * 0.16;
+    if (tr() > ss(z, 2.4, 4.5)) continue;
+    for (let j = 0; j < 3; j++) B.add('cone8', x + (tr() - 0.5) * 0.12, groundH(x, z) + h * 0.45, z + (tr() - 0.5) * 0.12, 0.05, h, 0.05, j % 2 ? '#6FAE4C' : '#5C9A3E', [(tr() - 0.5) * 0.7, 0, (tr() - 0.5) * 0.7]);
   }
   for (let i = 0; i < 46; i++) {
     const x = (tr() < 0.5 ? -1 : 1) * (6 + tr() * 40), z = -4 + tr() * 22, h = 2.5 + tr() * 3;
@@ -579,7 +629,19 @@ export function build(scene) {
   };
 
   // alpine choughs on the ledges
-  flock(k, [[-1.8, LY, lz], [-1.35, LY, lz], [1.0, LY, lz], [-2.1, RY, front(-2.1, RY - 0.2) - 0.15], [1.9, RY, front(1.9, RY - 0.2) - 0.15], [0.3, 32.62, front(0, 32.4) + 0.2]], { color: '#26262C', wing: '#1A1A20', size: 0.85 });
+  const perches = k.holds.filter(h => h.kind === 'normal' && !h.mover && h.mat === 'stone' && Math.abs(h.ay - h.by) < 0.06 && Math.abs(h.bx - h.ax) > 0.3 && h.ay > 2).sort((a, b) => a.ay - b.ay);
+  const spots = [];
+  const rc = new THREE.Raycaster(), solid = [];
+  root.updateMatrixWorld(true);
+  root.traverse(o => { if (o.isMesh) solid.push(o); });
+  for (const h of perches) {
+    if (spots.length && h.ay - spots.at(-1)[1] < 3.2) continue;
+    const x = (h.ax + h.bx) / 2, y = Math.max(h.ay, h.by);
+    rc.set(new THREE.Vector3(x, y + 1.2, h.z - 0.04), new THREE.Vector3(0, -1, 0));
+    const hit = rc.intersectObjects(solid, false)[0];
+    if (hit && Math.abs(hit.point.y - y) < 0.12) spots.push([x, hit.point.y, h.z - 0.04]);
+  }
+  flock(k, spots, { color: '#26262C', wing: '#1A1A20', size: 0.85 });
 
   // water seeping off the roof lip and out of the crack
   const drips = [[-1.8, RY - 0.62], [-0.4, RY - 0.62], [0.9, RY - 0.62], [2.0, RY - 0.62], [CX, 13.0]].map(([x, y], i) => {
