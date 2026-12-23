@@ -111,11 +111,13 @@ const rockTex = () => canvasTex(512, 512, (g, W, H) => { // calm blotches, beddi
 // the front half of the shaft, unrolled: x = phi, y = height. Granite and brick under failing limewash, daymark bands, rust below every iron
 // The climb up it: easy irons and windows, then three blank stretches with a few holds each (tested, so a hold moved by 5 cm may close one): the arch to the first course, the
 // kettle window to the second, the third course to the corbels.
-const COURSES = [21.19, 27.43, 33.39], DAY = [[24.6, 26.85], [30.95, 33.2]];
+const COURSES = [21.19, 27.43, 33.09], DAY = [[24.6, 26.85], [30.65, 32.9]];
 const WINDOWS = [[0.56, 22.35, false], [-0.44, 23.3, true], [0.38, 29.2, false], [-0.34, 31.1, true]], WW = 0.62, WH = 1.05;
-const EYES = [[0.05, 22.65], [-0.04, 22.65], [0.04, 28.89], [-0.04, 28.89], [0.0, 30.2], [0.06, 31.6], [-0.12, 32.6]];
+const EYES = [[0.05, 22.65], [-0.04, 22.65], [0.04, 28.89], [-0.04, 28.89], [0.0, 30.2], [0.06, 31.6], [-0.12, 32.3]];
 // x, y, how, width: a loose one, or the key one, with the painter's yellow rag tied to it
-const IRONS = [[-0.06, 19.28, 'key'], [0.1, 20.02, 'loose'], [-1.05, 25.34], [1.2, 25.7], [0.2, 34.85], [1.2, 35.1], [-0.85, 35.55, 'key', 0.21]];
+const IRONS = [[-0.06, 19.28, 'key'], [0.1, 20.02, 'loose'], [-1.05, 25.34], [1.2, 25.7], [0.2, 34.55], [1.2, 34.8], [-0.85, 35.25, 'key', 0.21]];
+// bricks standing proud where the coat has gone: a step up onto the ledge above, for feet that are still far below it
+const BRICKS = [[-0.82, 20.63, 0.42], [-1.1, 36.3, 0.42]];
 const CHAIR = [0.1, 25.5];
 const shaftTex = () => canvasTex(1024, 2560, (g, W, H) => {
   const r = rng(77), S = H / (TY1 - TY0), X = phi => (phi / Math.PI + 0.5) * W, Y = y => H - (y - TY0) * S, mx = y => W / (Math.PI * TR(y));
@@ -154,15 +156,15 @@ const shaftTex = () => canvasTex(1024, 2560, (g, W, H) => {
     g.strokeStyle = '#4A3A34'; g.lineWidth = 3; smooth(pts); g.stroke();
     for (let i = 0; i < 4; i++) { const a = r() * 6.283; g.fillStyle = '#A4553F'; smooth(blob(cx + Math.cos(a) * w * 0.68 * mx(y), cy + Math.sin(a) * h * 0.62 * S, 5 + r() * 9, 4 + r() * 6, 7)); g.fill(); g.lineWidth = 2; g.stroke(); }
   };
-  [[-0.62, 16.4, 0.9, 0.8], [0.66, 17.0, 1.1, 1.5, 0.3], [-0.56, 19.3, 0.7, 1.2], [0.58, 20.2, 0.7, 0.8], [0.12, 23.3, 0.5, 0.7], [0.72, 25.2, 1.0, 1.4, -0.3], [-0.78, 25.6, 1.0, 1.3], [-0.42, 28.7, 1.0, 1.3, 0.4], [0.78, 28.0, 0.8, 0.8], [0.02, 30.9, 0.4, 0.5], [-0.72, 32.3, 0.8, 0.8], [0.6, 34.3, 0.9, 1.1], [-0.52, 35.0, 0.7, 1.1], [0.36, 36.6, 0.5, 0.6], [-0.7, 36.8, 0.8, 0.7], [0.95, 20.8, 1.2, 1.6], [1.05, 31.2, 1.1, 1.5], [-1.1, 30.6, 1.0, 1.4], [-1.05, 21.6, 1.2, 1.5]].forEach(a => peel(...a));
+  [[-0.62, 16.4, 0.9, 0.8], [0.66, 17.0, 1.1, 1.5, 0.3], [-0.56, 19.3, 0.7, 1.2], ...BRICKS.map(([x, y]) => [Math.asin(x / TR(y)), y - 0.06, 0.75, 0.7]), [0.12, 23.3, 0.5, 0.7], [0.72, 25.2, 1.0, 1.4, -0.3], [-0.78, 25.6, 1.0, 1.3], [-0.42, 28.7, 1.0, 1.3, 0.4], [0.78, 28.0, 0.8, 0.8], [0.02, 30.9, 0.4, 0.5], [-0.72, 32.0, 0.8, 0.8], [0.6, 34.0, 0.9, 1.1], [-0.62, 34.4, 0.7, 0.9], [0.4, 36.2, 0.5, 0.6], [0.95, 20.8, 1.2, 1.6], [1.05, 31.2, 1.1, 1.5], [-1.1, 30.6, 1.0, 1.4], [-1.05, 21.6, 1.2, 1.5]].forEach(a => peel(...a));
   // rust: tapering tears with a bead at the end, two tones
   const tear = (x, y, len, w) => { for (const [q, c, a] of [[1.7, '#C98A55', 0.45], [1, '#A5562E', 0.85]]) { const x1 = x + (r() - 0.5) * 8, L = len * (q > 1 ? 0.8 : 1), ww = w * q; g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.moveTo(x - ww, y); g.quadraticCurveTo(x - ww * 0.5, y + L * 0.5, x1 - ww * 0.35, y + L * 0.86); g.quadraticCurveTo(x1 - ww * 0.55, y + L, x1, y + L); g.quadraticCurveTo(x1 + ww * 0.55, y + L, x1 + ww * 0.35, y + L * 0.86); g.quadraticCurveTo(x + ww * 0.4, y + L * 0.45, x + ww, y); g.fill(); } g.globalAlpha = 1; };
   for (const [phi, y] of EYES) { tear(X(phi), Y(y) + 4, 60 + r() * 90, 5); if (r() < 0.6) tear(X(phi) + 7, Y(y) + 6, 30 + r() * 40, 3); }
   for (const [phi, yc] of WINDOWS) for (const s of [-1, -0.3, 0.55, 1]) tear(X(phi) + s * 0.44 * mx(yc), Y(yc - WH / 2 - 0.1), 50 + r() * 120, 3 + r() * 4);
   for (const [x, y, , w = 0.38] of IRONS) for (const s of [-1, 1]) tear(X(Math.asin(x / TR(y))) + s * w / 2 * mx(y), Y(y), 60 + r() * 90, 4);
   // the ladder went in the great storm: sockets, their rust, and nothing to hold
-  for (let y = 30.6; y < 37.4; y += 0.38) for (const s of [-1, 1]) { const x = X(0.2 + s * 0.075); tear(x, Y(y), (y > 33.5 ? 40 : 18) + r() * 44, 3); if (y > 33.5) { g.fillStyle = '#5A3323'; g.beginPath(); g.ellipse(x, Y(y), 5, 5, 0, 0, 6.3); g.fill(); } }
-  for (let i = 0; i < 26; i++) tear(r() * W, Y(37.3), 40 + r() * 130, 3 + r() * 4);
+  for (let y = 30.3; y < 36.9; y += 0.38) for (const s of [-1, 1]) { const x = X(0.2 + s * 0.075); tear(x, Y(y), (y > 33.2 ? 40 : 18) + r() * 44, 3); if (y > 33.2) { g.fillStyle = '#5A3323'; g.beginPath(); g.ellipse(x, Y(y), 5, 5, 0, 0, 6.3); g.fill(); } }
+  for (let i = 0; i < 26; i++) tear(r() * W, Y(37), 40 + r() * 130, 3 + r() * 4);
   // green where water sits: the foot, and under each string course
   const drip = (y, h, col, a) => { g.globalAlpha = a; g.fillStyle = col; g.beginPath(); g.moveTo(0, Y(y)); for (let x = 0; x <= W; x += 26) g.quadraticCurveTo(x + 6, Y(y) + (h > 0 ? -1 : 1) * Math.abs(h) * S * (0.25 + r() * 0.75), x + 26, Y(y) + (h > 0 ? -1 : 1) * Math.abs(h) * S * (0.1 + r() * 0.3)); g.lineTo(W, Y(y)); g.fill(); g.globalAlpha = 1; };
   drip(TY0, 1.1, '#8FA27A', 0.55); drip(TY0, 0.55, '#6E8A62', 0.6);
@@ -932,7 +934,7 @@ export function build(scene) {
   const COPPER = '#5FA892';
   {
     const phi = -0.16, clip = weather(join([place(block(0.13, 0.07, 0.03, { bevel: 0.01 }), 0, 0, 0.015), place(block(0.05, 0.08, 0.1, { bevel: 0.015 }), 0, 0, 0.05)]), '#4B5550'), clips = [];
-    for (const [ya, yb] of [[21.35, 22.75], [27.6, 33.2]]) {
+    for (const [ya, yb] of [[21.35, 22.75], [27.6, 32.9]]) {
       const n = Math.round((yb - ya) / 0.55), pts = Array.from({ length: n + 1 }, (_, i) => { const y = ya + (yb - ya) * i / n, [x, z] = onT(phi + 0.0035 * Math.sin(i * 2.3), y, 0.07); return [x, y, z]; });
       pts.push([pts.at(-1)[0] + 0.03, yb + 0.12, pts.at(-1)[2] + 0.07], [pts.at(-1)[0] + 0.12, yb + 0.17, pts.at(-1)[2] + 0.13]);
       add('iron', rod(pts, 0.026, COPPER, { rings: n * 2 }));
@@ -958,12 +960,17 @@ export function build(scene) {
       for (const s of [-1, 1]) { const p = phi + s * 0.075 * W / 0.38, [fx0, fz] = onT(p, y + 0.02, 0); feet.push({ x: fx0, y: y + 0.02, z: fz, ry: p }); }
     };
     const keys = [];
-    for (let y = 30.6; y < 33.1; y += 0.38) rung(phi, y, Math.abs(y - 31.74) < 0.1 && 'loose');
+    for (let y = 30.3; y < 32.8; y += 0.38) rung(phi, y, Math.abs(y - 31.44) < 0.1 && 'loose');
     for (const [x, y, how, w] of IRONS) rung(Math.asin(x / (TR(y) + 0.14)), y, how, w);
     const bright = rungG.clone(); paint(bright, () => '#D8C49A'); scatter(k, bright, keys);
     rag = weather(join([rod([[0, 0.03, 0.02], [0.03, -0.01, 0.035], [0, -0.04, 0.02], [-0.02, 0, -0.02], [0, 0.03, 0.02]], 0.02, '#F2B632'), plate([[-0.03, 0], [0.03, 0], [0.07, -0.2], [0.03, -0.17], [0.01, -0.24], [-0.05, -0.19]], 0.012, { bevel: 0.003 })]), '#F2B632', { size: 0.1 });
     for (const q of keys) { const m = new THREE.Group(); m.position.set(q.x + 0.12 * q.sx * Math.cos(q.ry), q.y, q.z); m.rotation.y = q.ry; root.add(prop(m)); k.mesh(rag, mPaint, m); rags.push(m); }
     scatter(k, rungG, fixed); scatter(k, foot.rotateX(Math.PI / 2), feet);
+  }
+  for (const [x, y, w0] of BRICKS) {
+    const phi = Math.asin(x / TR(y)), q = [[0, 0, w0, '#B4634A', 0.15], [-0.17, -0.1, 0.24, '#A4553F', 0.05], [0.12, -0.1, 0.28, '#C2765A', 0.04]].map(([a, b, w, col, out], i) => place(weather(block(w, 0.09, 0.2, { bevel: 0.014, wear: 0.008, seed: i, cell: 0.1 }), col, { size: 0.15, seed: i }), a, b - 0.045, out - 0.1));
+    add('tower', onWall(join(q), phi, y));
+    const [hx, hz] = onT(phi, y, 0.14), hw = w0 / 2 * Math.cos(phi); k.hold(hx - hw, y, hx + hw, y, hz, 'stone');
   }
   // the painter's chair, left hanging from the second course; the wind keeps it moving
   {
@@ -991,7 +998,8 @@ export function build(scene) {
       if (Math.cos(phi) > 0.72) for (const [, , o1, yb] of C3) { const r = rB + o1; k.hold(r * Math.sin(phi) - 0.14 * Math.cos(phi), yb, r * Math.sin(phi) + 0.14 * Math.cos(phi), yb, r * Math.cos(phi), 'stone'); }
     }
     lists.forEach((l, i) => scatter(k, g[i], l));
-    const r = TR(37.5); lathe('tower', [[r - 0.03, 37.2], [r + 0.04, 37.24], [r + 0.05, 37.32], [r + 0.02, 37.38], [r + 0.02, 37.44], [r + 0.07, 37.48], [r + 0.08, 37.54], [r - 0.03, 37.58]], GRAN);
+    const r = TR(37.2); lathe('tower', [[r - 0.03, 36.9], [r + 0.04, 36.94], [r + 0.05, 37.02], [r + 0.02, 37.08], [r + 0.02, 37.14], [r + 0.07, 37.18], [r + 0.08, 37.24], [r - 0.03, 37.28]], GRAN);
+    harc(-0.95, 0.95, 37.24, r + 0.07);
   }
   lathe('crown', [[2.2, TY1 - 0.06], [3.12, TY1 - 0.06], [3.16, TY1 - 0.02], [3.2, TY1 + 0.06], [3.29, TY1 + 0.1], [3.31, TY1 + 0.16], [3.31, YG - 0.03], [3.29, YG], [0, YG]], '#8C877E', 96, { growth: '#8C9A5A', amount: 0.12 });
   harc(-0.95, 0.95, YG, 3.3, 'stone');
@@ -1433,7 +1441,7 @@ export function build(scene) {
   // =========================================================
   const cpGrips = [[null, null, [0.35, 0], [-0.35, 0]],
     [[-(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.2], [(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.2], [0.3, 14.8], [-0.3, 14.8]],
-    ...[[0, 0.12, 22.7, 21.3], [0, 0.11, 28.94, 27.54], [0.2, 0.1, 34.85, 33.5]].map(([c, x, h, f]) => [[c - x, h], [c + x, h], [c + 0.2, f], [c - 0.2, f]]),
+    ...[[0, 0.12, 22.7, 21.3], [0, 0.11, 28.94, 27.54], [0.2, 0.1, 34.55, 33.2]].map(([c, x, h, f]) => [[c - x, h], [c + x, h], [c + 0.2, f], [c - 0.2, f]]),
     [[-0.35, YG + 1.12], [0.35, YG + 1.12], [0.3, YG], [-0.3, YG]]];
   const ledge0 = ledges.filter(h => h.ay < 2.4 && Math.abs(h.ax) < 2.5).sort((p, q) => Math.abs(p.ax) - Math.abs(q.ax));
   k.ledge(-6.2, 4.6, 0, 6.2, 'stone', { cp: 0 });
@@ -1448,14 +1456,14 @@ export function build(scene) {
       { name: 'CLIFF TOP', y: 14.8, grips: cpGrips[1] },
       { name: 'STORM WINDOWS', y: 21.3, grips: cpGrips[2] },
       { name: 'THE RED BAND', y: 27.54, grips: cpGrips[3] },
-      { name: 'TORN RUNGS', y: 33.5, grips: cpGrips[4] },
+      { name: 'TORN RUNGS', y: 33.2, grips: cpGrips[4] },
       { name: 'THE GALLERY', y: YG, grips: cpGrips[5] },
     ],
     title: { grips: ledge0.length ? [[ledge0[0].ax, ledge0[0].ay], [ledge0[0].bx, ledge0[0].by], [0.35, 0], null] : cpGrips[0] },
     sections: [
       { name: 'THE SHELF', y: 0 }, { name: 'SPLASH ZONE', y: 1.8 }, { name: 'THE CUT STAIR', y: 5.2 }, { name: 'THE CHAIN', y: 9.4 },
       { name: 'CLIFF TOP', y: 14.5 }, { name: 'THE DOOR', y: 15.4 }, { name: 'THE ROSE', y: 18 }, { name: 'STORM WINDOWS', y: 21.3 }, { name: "THE PAINTER'S CHAIR", y: 24.2 }, { name: 'THE RED BAND', y: 27.54 },
-      { name: 'TORN RUNGS', y: 33.5 }, { name: 'THE GALLERY', y: 37.6 }, { name: 'THE LANTERN', y: YL0 }, { name: 'THE CUPOLA', y: YL1 },
+      { name: 'TORN RUNGS', y: 33.2 }, { name: 'THE GALLERY', y: 37.6 }, { name: 'THE LANTERN', y: YL0 }, { name: 'THE CUPOLA', y: YL1 },
     ],
     finish, top: 46.5, bounds: [-9, 9],
   });
