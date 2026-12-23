@@ -303,6 +303,41 @@ const roseGlass = () => canvasTex(1024, 1024, g => {
 });
 // panes flicker as if candles were moving about behind them; uFlash is the shiver when the bell strikes
 const glassTime = { value: 0 }, glassFlash = { value: 0 };
+// the sundial fresco under the clock: twelve hours round a painted sun, one long ray lying on the hour that matters
+const DIAL = { x0: -2.12, x1: 2.12, y0: 17.4, y1: 20.42, sy: 19.92, sun: [0.37, 18.98], moon: [-0.76, 18.48], star: [-0.43, 17.94] };
+const dialFresco = () => canvasTex(1060, 755, (g, w, h) => {
+  const { x0, x1, y0, y1, sy, sun, moon, star } = DIAL, S = 250, X = x => (x - x0) * S, Y = y => (y1 - y) * S, r = rng(77);
+  drawStones(g, S, x0, x1, y0, y1);
+  const patch = (i, c) => { g.beginPath(); for (let k = 0; k <= 160; k++) { const t = k / 40, e = Math.floor(t) % 4, u = t % 1, n = i + 9 * abs(noise(k * 0.4, i)) + (k > 78 && k < 100 ? 46 * smooth(noise(k * 0.3, 4), -0.1, 0.7) : 0); g.lineTo(...[[lerp(i, w - i, u), n], [w - n, lerp(i, h - i, u)], [lerp(w - i, i, u), h - n], [n, lerp(h - i, i, u)]][e]); } g.closePath(); g.fillStyle = c; g.fill(); };
+  patch(8, '#C9A58F'); patch(15, '#F3E1C2');
+  const band = (i, c, lw) => { g.strokeStyle = c; g.lineWidth = lw; g.strokeRect(i, i, w - i * 2, h - i * 2); };
+  band(44, '#CF8580', 22); band(62, '#8C6A86', 4); band(28, '#8C6A86', 4);
+  g.save(); g.beginPath(); g.rect(66, 66, w - 132, h - 132); g.clip();
+  const sky = g.createLinearGradient(0, Y(sy), 0, h); sky.addColorStop(0, '#8FA3DE'); sky.addColorStop(0.55, '#C9B2E2'); sky.addColorStop(1, '#F4C9B4'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  for (const [c, a, f, o] of [['#B79CCB', 34, 0.011, 116], ['#A3B58D', 26, 0.016, 84], ['#8CA57C', 16, 0.023, 48]]) { g.fillStyle = c; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 10) g.lineTo(x, h - 66 - o - a * sin(x * f + o)); g.lineTo(w, h); g.fill(); }
+  const [ox, oy] = [X(0), Y(sy)], R1 = 1.4 * S, R2 = 1.7 * S, A = i => PI / 2 + (6 - i) / 6 * 1.33;
+  g.fillStyle = '#FFF1D2'; g.beginPath(); g.arc(ox, oy, R2, 0.1, PI - 0.1); g.arc(ox, oy, R1, PI - 0.1, 0.1, true); g.closePath(); g.fill(); g.strokeStyle = '#8C6A86'; g.lineWidth = 5; g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#5B4168';
+  for (let i = 0; i <= 12; i++) {
+    const a = A(i), c = cos(a), q = sin(a);
+    g.strokeStyle = i % 3 ? '#FFF1D2' : '#F2BE4B'; g.lineWidth = i % 3 ? 4 : 7; g.beginPath(); g.moveTo(ox + 110 * c, oy + 110 * q); g.lineTo(ox + R1 * c, oy + R1 * q); g.stroke();
+    if (i && i < 12 && i !== 4) { g.save(); g.translate(ox + (R1 + R2) / 2 * c, oy + (R1 + R2) / 2 * q); g.rotate(a - PI / 2); g.font = `42px ${FONT}`; g.fillText(['VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'I', 'II', 'III', 'IV', 'V', 'VI'][i], 0, 4); g.restore(); }
+  }
+  // the long ray: from the painted sun to the gilded one
+  { const tx = X(sun[0]), ty = Y(sun[1] - 0.16), a = Math.atan2(ty - oy, tx - ox), n = a + PI / 2; g.fillStyle = '#FFD45E'; g.strokeStyle = '#B9803F'; g.lineWidth = 4; g.beginPath(); g.moveTo(ox + 20 * cos(n), oy + 20 * sin(n)); g.lineTo(tx + 46 * cos(n), ty + 46 * sin(n)); g.lineTo(tx - 46 * cos(n), ty - 46 * sin(n)); g.lineTo(ox - 20 * cos(n), oy - 20 * sin(n)); g.closePath(); g.fill(); g.stroke(); }
+  g.fillStyle = '#F2BE4B'; g.strokeStyle = '#8A5A3A'; g.lineWidth = 5; g.beginPath(); for (let i = 0; i <= 32; i++) { const a = i / 32 * TAU, q = i % 2 ? 66 : i % 4 ? 88 : 112; g.lineTo(ox + q * cos(a), oy + q * sin(a)); } g.fill(); g.stroke();
+  g.fillStyle = '#FFDD7E'; g.beginPath(); g.arc(ox, oy, 60, 0, 7); g.fill(); g.stroke();
+  g.fillStyle = '#5B3A3A'; for (const e of [-1, 1]) { g.beginPath(); g.ellipse(ox + e * 21, oy - 8, 6, 9, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(222,130,110,.6)'; g.beginPath(); g.arc(ox + e * 36, oy + 14, 10, 0, 7); g.fill(); g.fillStyle = '#5B3A3A'; } g.beginPath(); g.arc(ox, oy + 6, 24, 0.35, PI - 0.35); g.stroke();
+  // soft halos behind the moon and the star, small stars in the corners
+  for (const [[x, y], c] of [[moon, '#EDE6FF'], [star, '#FFF1D2']]) { g.fillStyle = c; g.globalAlpha = 0.5; g.beginPath(); g.arc(X(x), Y(y - 0.15), 58, 0, 7); g.fill(); g.globalAlpha = 1; }
+  g.fillStyle = '#FFF1D2'; for (let i = 0; i < 26; i++) { const x = 80 + r() * (w - 160), y = 80 + r() * 420, q = 5 + r() * 8; if (hypot(x - ox, y - oy) < R2 + 20) continue; g.beginPath(); for (let j = 0; j < 8; j++) { const b = j / 8 * TAU, e = j % 2 ? q * 0.35 : q; g.lineTo(x + e * cos(b), y + e * sin(b)); } g.fill(); }
+  // the motto every sundial wears: without the sun I am silent
+  { const y = Y(17.74), a = X(0.02), b = X(1.72); g.fillStyle = '#E2B8A6'; for (const [x, d] of [[a, -1], [b, 1]]) { g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + d * 42, y - 14); g.lineTo(x + d * 24, y + 14); g.lineTo(x + d * 42, y + 42); g.lineTo(x, y + 42); g.fill(); g.stroke(); } g.fillStyle = '#FFF6E0'; g.beginPath(); g.rect(a - 10, y - 30, b - a + 20, 60); g.fill(); g.stroke(); g.fillStyle = '#5B4168'; g.font = `37px ${FONT}`; g.fillText('SINE SOLE SILEO', (a + b) / 2, y + 3); }
+  g.restore();
+  // a century of weather: damp under the clock sill, hairline cracks
+  for (let x = 40; x < w - 40; x += 26) if (r() < 0.5) { g.fillStyle = `rgba(115,80,115,${0.05 + r() * 0.07})`; g.beginPath(); g.roundRect(x, 10, 10 + r() * 26, 50 + r() * 190, 6); g.fill(); }
+  g.strokeStyle = 'rgba(100,70,95,.5)'; g.lineWidth = 3; for (const [x, y] of [[880, 30], [150, 560], [700, 690]]) { g.beginPath(); g.moveTo(x, y); for (let k = 1; k < 6; k++) g.lineTo(x + k * 13 + r() * 12, y + (y > 600 ? -1 : 1) * (k * 17 + r() * 14)); g.stroke(); }
+});
 const glassMat = (map, nx, ny) => new THREE.ShaderMaterial({
   uniforms: { map: { value: map }, uT: glassTime, uFlash: glassFlash, uN: { value: new THREE.Vector2(nx, ny) } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
@@ -355,10 +390,10 @@ export function build(scene) {
   const BAYS = [-1, 1].flatMap(s => [s * 5.25, s * 6.25]);
   const portalHole = opening(0, 0.05, 2.7, 3.35, 10), belfryHoles = [-1, 1].map(s => opening(s * 1.15, BY, 1.35, 3.6, 8));
   const lowHoles = [ROSE, ...[-1, 1].flatMap(s => [opening(s * 5.75, 3, 1.05, 4.2, 7), opening(s * 2.95, 8.2, 0.7, 0.75, 6), circle(s * 4.95, 14.15, 0.36, 22)]), ...BAYS.map(x => opening(x, 11.2, 0.76, 0.85, 6))];
-  const highHoles = [-1.62, -0.54, 0.54, 1.62].map(x => foil(x, 29.35, 0.36, 4, PI / 4, 6));
+  const QUATRE = [-1.72, 0, 1.72].map(x => circle(x, 29.6, 0.4, 28)), highHoles = QUATRE;
   const lowOut = [[-W, 0], [W, 0], [W, EAVE], [TOWER, GTOP], [-TOWER, GTOP], [-W, EAVE]], highOut = [[-TOWER, GTOP], [TOWER, GTOP], [TOWER, TTOP], [-TOWER, TTOP]];
   const lowTex = facade(-W, W, 0, GTOP, [[-W, W, 9.6, 1.1], [-3.9, 3.9, 10.3, 0.35], [-W, -2.9, 12.8, 0.8], [2.9, W, 12.8, 0.8], [-3.2, 3.2, 16.95, 0.8], [-6.75, -4.75, 11.05, 0.9], [4.75, 6.75, 11.05, 0.9], [-6.4, -5.1, 2.86, 0.8], [5.1, 6.4, 2.86, 0.8], [-3.4, -2.5, 8.06, 0.9], [2.5, 3.4, 8.06, 0.9], [-2.2, 2.2, 12, 0.7]]);
-  const highTex = facade(-TOWER, TOWER, GTOP, TTOP, [[-2.5, 2.5, 23.36, 1.2], [-2.6, 2.6, 30.6, 0.9], [-1.4, 1.4, 19, 0.9], [-2.1, 2.1, 28.95, 0.5]]);
+  const highTex = facade(-TOWER, TOWER, GTOP, TTOP, [[-2.5, 2.5, 23.36, 1.2], [-2.6, 2.6, 30.6, 0.9], [-2.1, 2.1, 28.95, 0.5]]);
   const plateOf = (out, holes, tex, box4) => { const g = worldUV(new THREE.ExtrudeGeometry(shapeOf(out, holes), { depth: 1.2, bevelEnabled: false }), ...box4); return mesh(g, toon('#fff', { map: tex }), 0, 0, -1.2); };
   plateOf(lowOut, [portalHole, ...lowHoles], lowTex, [-W, W, 0, GTOP]);
   plateOf(highOut, [...belfryHoles, ...highHoles], highTex, [-TOWER, TOWER, GTOP, TTOP]);
@@ -420,7 +455,7 @@ export function build(scene) {
     const y1 = h * 0.6, parts = [stone(block(s, y1, s, { bevel: 0.03, wear: 0.012, cell: 0.2, seed: h }), C.stone).translate(0, y1 / 2, 0), stone(turned([[s * 0.72, y1 - 0.1], [s * 0.84, y1 - 0.05], [s * 0.84, y1], [0, y1 + 0.01]], 4, 0.4).rotateY(PI / 4), C.dark)];
     parts.push(stone(crease(new THREE.ConeGeometry(s * 0.62, h * 0.42, 4, 3).rotateY(PI / 4), 0.5), C.pale).translate(0, y1 + h * 0.21, 0));
     for (let i = 0; i < 4; i++) {
-      const a = i * PI / 2, gab = join([stone(plate([[-s * 0.5, 0], [s * 0.5, 0], [0, s * 0.95]], 0.07, { bevel: 0.015 }), C.stone), tint(place(plate(foil(0, 0, s * 0.17, 3, 0, 4), 0.02, { bevel: 0.004 }), 0, s * 0.3, 0.036), C.recess)]);
+      const a = i * PI / 2, gab = stone(plate([[-s * 0.5, 0], [s * 0.5, 0], [0, s * 0.95]], 0.07, { bevel: 0.015 }), C.stone);
       parts.push(place(gab, s * 0.44 * sin(a), y1, s * 0.44 * cos(a), { ry: a }));
       if (i % 2 === 0) parts.push(place(stone(sweep(opening(0, y1 * 0.14, s * 0.46, y1 * 0.5, 4), roll(0.022))), 0, 0, s / 2 * (i ? -1 : 1), { ry: a }));
     }
@@ -428,6 +463,7 @@ export function build(scene) {
     parts.push(place(finial, 0, h * 0.93, 0, { s: h * 0.17 }));
     return join(parts);
   });
+  const impost = (x, y, w, z = 0) => { put(stone(moulding([[0, -0.2], [0.07, -0.17], [0.12, -0.08], [0.2, -0.05], [0.2, 0], [0, 0.02]], w, { wear: 0.01, seed: y + x }), C.dark), x, y, z); k.ledge(x - w * 0.42, x + w * 0.42, y, z + 0.2, 'stone'); };
   const pinnacle = (x, y, z, h, s) => { put(pinnacleGeo(h, s), x, y, z); ledge(x - s / 2, x + s / 2, y + h * 0.6, z + s * 0.6); };
 
   const canopy = (() => { // its rim (y = 0) is the hold
@@ -450,7 +486,7 @@ export function build(scene) {
       const q = w / 4, ys = y0 + h - 0.1;
       put(stone(turned([[0.07, 0], [0.07, 0.08], [0.04, 0.14], [0.035, h * 0.3], [0.035, h - 0.36], [0.05, h - 0.33], [0.035, h - 0.3], [0.07, h - 0.14], [0.07, h - 0.1], [0, h - 0.1]], 10), C.dark), cx, y0, 0.03);
       for (const s of [-1, 1]) bar(pointed(cx + s * q, ys, w / 2 - 0.02, 5), 0.035);
-      bar(circle(cx, ys + w * 0.68, w * 0.23, 22), 0.035, -0.06, true); bar(foil(cx, ys + w * 0.68, w * 0.2, 4, PI / 4, 5), 0.02, -0.08, true);
+      bar(circle(cx, ys + w * 0.68, w * 0.23, 22), 0.035, -0.06, true);
       const hood = pointed(cx, y0 + h, w + 0.34, 8);
       put(stone(sweep(hood, [[-0.07, 0], [-0.07, 0.08], [0.0, 0.1], [0.05, 0.17], [0.11, 0.17], [0.12, 0.06], [0.12, 0]]), C.dark, { growth: C.moss, amount: 0.1 }));
       archHolds(hood.map(([x, y]) => [x, y + 0.12]), 0.17);
@@ -475,7 +511,7 @@ export function build(scene) {
       wall(shaft(w, top - y, d + 0.4, i), x, (y + top) / 2, d / 2 - 0.2);
       k.solidBox(x - w / 2, x + w / 2, y, top, d);
       const pw = w * 0.5, ph = top - y - (i ? 1.25 : 2), py = y + (i ? 0.45 : 1.15), o = opening(x, py, pw, max(0.6, ph - 0.4), 6);
-      if (i < 2) { put(tint(new THREE.ShapeGeometry(shapeOf(o)), '#CFB3AB'), 0, 0, d + 0.012); put(stone(sweep(o, [[-0.03, 0], [-0.02, 0.03], [0.04, 0.045], [0.07, 0]]), C.pale), 0, 0, d); put(stone(sweep(foil(x, py + max(0.6, ph - 0.4) + pw * 0.24, pw * 0.27, 3, 0, 5), roll(0.02), { closed: true }), C.stone), 0, 0, d); }
+      if (i < 2) { put(tint(new THREE.ShapeGeometry(shapeOf(o)), '#CFB3AB'), 0, 0, d + 0.012); put(stone(sweep(o, [[-0.03, 0], [-0.02, 0.03], [0.04, 0.045], [0.07, 0]]), C.pale), 0, 0, d); }
       if (next !== undefined) {
         put(stone(moulding([[d - 0.02, -0.16], [d + 0.03, -0.12], [d + 0.09, -0.05], [d + 0.09, 0.03], [d + 0.01, 0.06], [next, 0.55]], w + 0.08, { depth: 0, wear: 0.015, seed: x + i }), C.dark, { growth: C.moss, amount: 0.35 }), x, top + 0.02, 0);
         k.hold(x - w / 2 + 0.05, top + 0.05, x + w / 2 - 0.05, top + 0.05, d, 'stone');
@@ -524,7 +560,7 @@ export function build(scene) {
     put(weather(sweep(opening(-0.72, 0.55, 0.3, 0.16, 5), roll(0.028)), C.woodDark), 0, 0, Z + 0.035);
     // lintel with a quatrefoil frieze, and the ascent of the blessed, by rope
     put(stone(moulding([[0, -0.02], [0.07, 0], [0.07, 0.05], [0.04, 0.07], [0.04, 0.23], [0.09, 0.26], [0.09, 0.3], [0, 0.31]], 2.7, { wear: 0.006 }), C.stone), 0, 3.22, Z + 0.06);
-    for (let i = 0; i < 9; i++) { const x = (i - 4) * 0.29; put(stone(sweep(foil(x, 3.37, 0.075, 4, PI / 4, 4), roll(0.015), { closed: true }), C.pale), 0, 0, Z + 0.1); put(tint(ball(x, 3.37, Z + 0.105, 0.022, 0.022, 0.02, 1), i % 2 ? C.paint.rose : C.paint.blue)); }
+    for (let i = 0; i < 7; i++) put(tint(ball((i - 3) * 0.37, 3.37, Z + 0.1, 0.07, 0.07, 0.035, 2), [C.gold, C.paint.rose, C.paint.blue][i % 3]));
     const Y = 3.53, T = Z + 0.06;
     put(tint(new THREE.ShapeGeometry(shapeOf([[-1.36, Y], ...pointed(0, Y, 2.72, 10), [1.36, Y]])), '#9FA8DE'), 0, 0, T);
     put(head({ ears: 0, color: C.gold, sx: 0.5, sy: 0.5, sz: 0.3, mouth: 0, cheek: 0.14, lid: 0.62, nose: 0.12, detail: 7 }), 0, 4.32, T, { s: 0.62 });
@@ -589,7 +625,7 @@ export function build(scene) {
       k.hold(s * 3.3, 5.24, 0, 7.74, 0.45, 'stone');
       for (let t = 0.13; t < 0.95; t += 0.155) addCrocket(s * 3.3 * (1 - t) + s * 0.1, 5.1 + 2.5 * t + 0.22, 0.28, 0.85, -s * 0.65);
       put(faces[s > 0 ? 1 : 7], s * 3.42, 4.95, 0.24, { s: 0.46, ry: -s * 0.3 });
-      const f = foil(s * 2.42, 5.42, 0.25, 3, 0, 6); put(tint(new THREE.ShapeGeometry(shapeOf(f)), '#C3A2A8'), 0, 0, 0.015); put(stone(sweep(f, roll(0.045), { closed: true }), C.pale));
+      const f = foil(s * 2.5, 5.08, 0.28, 3, 0, 7); put(tint(new THREE.ShapeGeometry(shapeOf(f)), '#C3A2A8'), 0, 0, 0.015); put(stone(sweep(f, roll(0.045), { closed: true }), C.pale));
       // corbels flanking the finial, a step up toward the string course
       const x = s * 0.75;
       put(stone(block(0.32, 0.1, 0.32, { bevel: 0.025, wear: 0.01 }), C.dark), x, 9.15, 0.14); put(faces[s > 0 ? 4 : 2], x, 8.97, 0.12, { s: 0.34 });
@@ -635,7 +671,7 @@ export function build(scene) {
   }
   ledge(-3.85, 3.85, GY, 0.6, 'stone', { cp: 1 });
   {
-    const post = join([stone(block(0.24, 0.98, 0.24, { bevel: 0.025, wear: 0.01 }), C.pale).translate(0, 0.49, 0), stone(place(plate(foil(0, 0, 0.075, 4, PI / 4, 4), 0.03, { bevel: 0.006 }), 0, 0.62, 0.12), C.dark)]);
+    const post = join([stone(block(0.24, 0.98, 0.24, { bevel: 0.025, wear: 0.01 }), C.pale).translate(0, 0.49, 0), stone(ball(0, 0.62, 0.12, 0.065, 0.065, 0.03, 2), C.dark)]);
     for (const x of [-3.78, -1.95, 0, 1.95, 3.78]) put(post, x, GY, 0.48);
     for (const [a, b] of [[-3.66, -2.07], [-1.83, -0.12], [0.12, 1.83], [2.07, 3.66]]) {
       const n = 5, w = (b - a) / n, H = [];
@@ -698,19 +734,29 @@ export function build(scene) {
   for (const s of [-1, 1]) {
     const x = s * (TOWER + 0.05);
     for (let y = EAVE + 4.5, i = 0; y < TTOP - 0.5; y += 1.25, i++) {
-      const d = 0.32 - i * 0.012, h = 0.5 + 0.08 * noise(i * 3.3, s);
+      const flush = i < 3, d = 0.32 - i * 0.012, h = 0.5 + 0.08 * noise(i * 3.3, s);
       const Q = j => quoin((i * 5 + j + s + 1) % 4, ['#fff', '#FFF3E6', '#F6E6E6'][(i * 2 + j) % 3]);
-      wall(Q(0), x, y + h / 2, d - 0.3, { sy: h * 2 }); wall(Q(1), x - s * 0.01, y + (h + 1) / 2, d - 0.305, { sx: 0.94, sy: (0.99 - h) * 2 });
+      wall(Q(0), x, y + h / 2, d - 0.3, { sy: h * 2 }); wall(Q(1), x - s * 0.01, y + (h + (flush ? 1.25 : 1)) / 2, d - 0.305, { sx: flush ? 1 : 0.94, sy: ((flush ? 1.25 : 0.99) - h) * 2 });
       slab(x - 0.24, x + 0.24, y, y + 1.25, -0.9, -0.2);
+      if (flush) { k.solidBox(x - 0.25, x + 0.25, y, y + 1.25, d); continue; }
       put(stone(block(0.42, 0.27, 0.6, { bevel: 0.02 }), C.dark), x, y + 1.12, -0.14);
-      if (i % 3 === 1) put(stone(sweep(foil(x, y + 0.5, 0.15, 4, PI / 4, 5), roll(0.024), { closed: true }), C.pale), 0, 0, d);
       k.solidBox(x - 0.25, x + 0.25, y, y + 1, d); k.solidBox(x - 0.27, x + 0.27, y + 1, y + 1.25, 0.18);
       ledge(x - 0.22, x + 0.22, y + 1.0, d - 0.01);
     }
   }
-  course(-GX + 0.1, GX - 0.1, TBASE + 0.22, [[0, -0.34], [0.08, -0.3], [0.16, -0.18], [0.3, -0.12], [0.36, -0.08], [0.36, 0], [0, 0.05]], C.dark, { growth: C.moss, amount: 0.3 }); ledge(-GX, GX, TBASE + 0.22, 0.36); k.solidBox(-GX + 0.1, GX - 0.1, TBASE - 0.05, TBASE + 0.22, 0.36);
+  course(-GX + 0.1, GX - 0.1, TBASE + 0.22, [[0, -0.34], [0.08, -0.3], [0.16, -0.18], [0.3, -0.12], [0.36, -0.08], [0.36, 0], [0, 0.05]], C.dark, { growth: C.moss, amount: 0.3 }); ledge(-GX, GX, TBASE + 0.22, 0.36, 'stone', { cp: 2 }); k.solidBox(-GX + 0.1, GX - 0.1, TBASE - 0.05, TBASE + 0.22, 0.36);
+  // the sundial below the clock: smooth plaster, and three carved bosses to cross it by
+  {
+    const { x0, x1, y0, y1, sun, moon, star } = DIAL, fm = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), toon('#fff', { map: dialFresco() }));
+    fm.position.set(0, (y0 + y1) / 2, 0.015); fm.receiveShadow = true; root.add(fm);
+    const disc = (R, c, z = 0.15) => stone(turned([[R * 0.94, 0], [R, z * 0.3], [R, z * 0.86], [R * 0.95, z * 0.97], [R * 0.86, z], [0, z]], 28).rotateX(PI / 2), c);
+    const boss = ([x, y], R, geos, o = {}) => { put(join(geos), x, y - R, 0.01); k.ledge(x - R * 0.7, x + R * 0.7, y, 0.15, 'stone', o); k.solidCap(x, y - R - 0.01, x, y - R + 0.01, R * 0.8, 0.06); };
+    boss(sun, 0.2, [tint(disc(0.2, C.gold), C.gold), place(head({ ears: 0, color: C.gold, sx: 0.5, sy: 0.5, sz: 0.25, smile: 0.7, wide: 0.34, nose: 0.1, lid: 0.5, cheek: 0.1, detail: 6 }), 0, 0, 0.13, { s: 0.3 })]);
+    boss(moon, 0.19, [disc(0.19, C.pale), tint(place(plate([...Array.from({ length: 13 }, (_, i) => { const a = 0.7 + i / 12 * (TAU - 1.4); return [0.105 * cos(a), 0.105 * sin(a)]; }), ...Array.from({ length: 9 }, (_, i) => { const a = TAU - 1.15 - i / 8 * (TAU - 2.3); return [0.045 + 0.075 * cos(a), 0.075 * sin(a)]; })], 0.04, { bevel: 0.006 }), 0, 0, 0.14), '#C9BFE6')]);
+    boss(star, 0.165, [disc(0.165, C.pale), tint(place(plate(Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU, q = i % 2 ? 0.04 : 0.095; return [q * sin(a), q * cos(a)]; }), 0.04, { bevel: 0.006 }), 0, 0, 0.14), C.paint.rose)]);
+  }
   // the clock: hours in gold on cream, the night sky inside, four winds in the corners
-  const CX = 0, CY = 20.6, CRAD = 1.35;
+  const CX = 0, CY = 22, CRAD = 0.85, CF = 1.2, SILL = CY - CF;
   {
     const face = canvasTex(1024, 1024, g => {
       g.translate(512, 512);
@@ -726,25 +772,27 @@ export function build(scene) {
     });
     const fm = new THREE.Mesh(new THREE.CircleGeometry(CRAD, 64), toon('#fff', { map: face })); fm.position.set(CX, CY, 0.1); fm.receiveShadow = true; root.add(fm);
     put(tint(sweep(circle(CX, CY, CRAD, 64), [[-0.05, 0.08], [-0.03, 0.17], [0.03, 0.21], [0.08, 0.17], [0.1, 0.1], [0.12, 0]], { closed: true }), C.gold));
-    put(stone(sweep(circle(CX, CY, CRAD + 0.12, 64), [[-0.02, 0], [-0.02, 0.09], [0.05, 0.09], [0.08, 0.17], [0.16, 0.2], [0.2, 0.15], [0.21, 0]], { closed: true }), C.pale));
-    for (let i = 0; i < 48; i++) { const a = i / 48 * TAU; put(tint(ball(0, 0, 0, 0.032, 0.032, 0.032, 1), C.gold), (CRAD + 0.135) * sin(a), CY + (CRAD + 0.135) * cos(a), 0.1); }
-    put(stone(sweep([[-1.92, CY - 1.92], [-1.92, CY + 1.92], [1.92, CY + 1.92], [1.92, CY - 1.92]], [[-0.05, 0], [-0.05, 0.05], [0.02, 0.1], [0.08, 0.1], [0.1, 0]], { closed: true }), C.dark));
-    for (const [sx, sy, i] of [[-1, 1, 1], [1, 1, 0], [-1, -1, 2], [1, -1, 1]]) put(cherub[i], sx * 1.53, CY + sy * 1.53, 0.12, { s: 0.5, rz: sx * sy * (sy > 0 ? -0.5 : 0.5) });
+    put(stone(sweep(circle(CX, CY, CRAD + 0.12, 64), [[-0.02, 0], [-0.02, 0.09], [0.05, 0.09], [0.08, 0.17], [0.13, 0.2], [0.16, 0.15], [0.17, 0]], { closed: true }), C.pale));
+    course(-CF - 0.12, CF + 0.12, SILL, [[0, -0.26], [0.1, -0.22], [0.16, -0.1], [0.28, -0.07], [0.28, 0], [0, 0.03]], C.dark, { amount: 0.05 }); ledge(-CF - 0.06, CF + 0.06, SILL, 0.28); k.solidBox(-CF - 0.1, CF + 0.1, SILL - 0.16, SILL, 0.28);
+    for (let i = 0; i < 36; i++) { const a = i / 36 * TAU; put(tint(ball(0, 0, 0, 0.026, 0.026, 0.026, 1), C.gold), (CRAD + 0.135) * sin(a), CY + (CRAD + 0.135) * cos(a), 0.1); }
+    put(stone(sweep([[-CF, SILL], [-CF, CY + CF], [CF, CY + CF], [CF, SILL]], [[-0.05, 0], [-0.05, 0.05], [0.02, 0.1], [0.08, 0.1], [0.1, 0]], { closed: true }), C.dark));
+    for (const [sx, sy, i] of [[-1, 1, 1], [1, 1, 0], [-1, -1, 2], [1, -1, 1]]) put(cherub[i], sx * 1.02, CY + sy * 1.02, 0.12, { s: 0.3, rz: sx * sy * (sy > 0 ? -0.5 : 0.5) });
+    for (const x of [-CF, CF]) for (const y of [21.4, 22.1, 22.8]) impost(x, y, 0.36);
     k.solidCap(CX, CY - 0.01, CX, CY + 0.01, CRAD + 0.15, -0.05);
-    for (let i = 0; i < 12; i++) if (i < 4 || i > 8) { const a = i / 12 * TAU, b = (i + 1) / 12 * TAU, r = CRAD + 0.28; k.hold(CX + sin(a) * r, CY + cos(a) * r, CX + sin(b) * r, CY + cos(b) * r, 0.2, 'metal'); }
+    for (let i = 0; i < 12; i++) if (i < 4 || i > 8) { const a = i / 12 * TAU, b = (i + 1) / 12 * TAU, r = CRAD + 0.25; k.hold(CX + sin(a) * r, CY + cos(a) * r, CX + sin(b) * r, CY + cos(b) * r, 0.2, 'metal'); }
     // the hands are rideable: one lap every 40 s for the minute hand
     const hand = (len, wid, period, z, tip) => {
       const mv = k.mover(CX, CY, t => -t * TAU / period), g = plate([[-wid * 0.5, -0.3], [wid * 0.5, -0.3], [wid * 0.42, 0], [wid * 0.36, len - 0.3], [wid * 1.5, len - 0.16], [0, len + 0.12], [-wid * 1.5, len - 0.16], [-wid * 0.36, len - 0.3], [-wid * 0.42, 0]], 0.05, { bevel: 0.012 });
-      const m = k.mesh(join([tint(g, '#2B2440'), tint(place(sweep(foil(0, 0, wid * 0.9, 3, 0, 5), roll(0.018), { closed: true }), 0, len * 0.62, 0.015), C.gold), tip]), mat, mv.group); m.position.z = z;
+      const m = k.mesh(join([tint(g, '#2B2440'), tip]), mat, mv.group); m.position.z = z;
       k.hold(CX, CY + 0.15, CX, CY + len, z + 0.06, 'metal', { mover: mv });
     };
-    hand(1.15, 0.1, 40, 0.24, tint(ball(0, -0.32, 0, 0.09, 0.09, 0.04, 2), C.gold));
-    hand(0.72, 0.15, 480, 0.18, tint(plate(Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU, q = i % 2 ? 0.08 : 0.15; return [q * sin(a), -0.32 + q * cos(a)]; }), 0.04, { bevel: 0.008 }), C.gold));
-    put(head({ ears: 0, color: C.gold, sx: 0.5, sy: 0.5, sz: 0.25, smile: 0.7, wide: 0.34, nose: 0.1, lid: 0.55, cheek: 0.1, detail: 6 }), CX, CY, 0.28, { s: 0.24 });
+    hand(0.74, 0.08, 40, 0.24, tint(ball(0, -0.3, 0, 0.07, 0.07, 0.04, 2), C.gold));
+    hand(0.5, 0.11, 480, 0.18, tint(plate(Array.from({ length: 16 }, (_, i) => { const a = i / 16 * TAU, q = i % 2 ? 0.06 : 0.11; return [q * sin(a), -0.26 + q * cos(a)]; }), 0.04, { bevel: 0.008 }), C.gold));
+    put(head({ ears: 0, color: C.gold, sx: 0.5, sy: 0.5, sz: 0.25, smile: 0.7, wide: 0.34, nose: 0.1, lid: 0.55, cheek: 0.1, detail: 6 }), CX, CY, 0.28, { s: 0.17 });
   }
   // belfry: louvred openings, the bells swinging behind them
   course(-TOWER + 0.1, TOWER - 0.1, BY, [[0, -0.36], [0.1, -0.32], [0.18, -0.2], [0.34, -0.14], [0.4, -0.09], [0.4, 0], [0, 0.02]], C.dark, { growth: C.moss, amount: 0.25 }); k.solidBox(-TOWER + 0.1, TOWER - 0.1, BY - 0.22, BY, 0.4);
-  ledge(-TOWER + 0.15, TOWER - 0.15, BY, 0.4, 'stone', { cp: 2 });
+  ledge(-TOWER + 0.15, TOWER - 0.15, BY, 0.4, 'stone', { cp: 3 });
   const bells = [];
   {
     const glow = canvasTex(64, 256, (g, w, h) => { const q = g.createLinearGradient(0, h, 0, 0); q.addColorStop(0, '#F2A24E'); q.addColorStop(0.35, '#B0607A'); q.addColorStop(0.8, '#4B2F66'); q.addColorStop(1, '#2E2150'); g.fillStyle = q; g.fillRect(0, 0, w, h); });
@@ -775,11 +823,11 @@ export function build(scene) {
     k.hold(2.02, BY - 0.3, 2.02, BY - 1.95, 0.5, 'wood', { mover: mv });
   }
   // tower top: quatrefoil band, heads carrying the cornice, corner pinnacles
-  for (const x of [-1.62, -0.54, 0.54, 1.62]) { put(stone(sweep(foil(x, 29.35, 0.36, 4, PI / 4, 6), [[-0.04, -0.2], [-0.03, 0.02], [0.02, 0.06], [0.06, 0.05], [0.08, 0]], { closed: true }), C.pale)); put(tint(ball(x, 29.35, -0.22, 0.12, 0.12, 0.06, 2), C.paint.ochre)); }
+  for (const f of QUATRE) put(stone(sweep(f, [[-0.05, -0.2], [-0.04, 0.03], [0.03, 0.08], [0.08, 0.06], [0.1, 0]], { closed: true }), C.pale));
   for (let x = -TOWER + 0.25, i = 0; x < TOWER; x += 0.52, i++) { put(faces[(i * 3 + 1) % 8], x, TTOP - 0.52, 0.1, { s: 0.28, rx: 0.2 }); if (x + 0.3 < TOWER) put(stone(sweep(pointed(x + 0.26, TTOP - 0.62, 0.34, 4), [[-0.03, 0], [-0.03, 0.07], [0.05, 0.07], [0.05, 0]]), C.pale)); }
   course(-TOWER - 0.3, TOWER + 0.3, TTOP, [[0, -0.36], [0.16, -0.34], [0.2, -0.28], [0.34, -0.2], [0.38, -0.14], [0.45, -0.12], [0.45, 0], [0, 0.02]], C.dark, { growth: C.moss, amount: 0.25 }); k.solidBox(-TOWER - 0.3, TOWER + 0.3, TTOP - 0.3, TTOP, 0.45);
-  ledge(-TOWER - 0.25, TOWER + 0.25, TTOP, 0.45);
-  for (const s of [-1, 1]) pinnacle(s * (TOWER + 0.05), TTOP, 0.15, 2.8, 0.5);
+  ledge(-TOWER - 0.25, TOWER + 0.25, TTOP, 0.45, 'stone', { cp: 4 });
+  for (const s of [-1, 1]) pinnacle(s * (TOWER + 0.05), TTOP, 0.15, 2.2, 0.46);
 
   // =========================================================
   // SPIRE (31–41): octagonal, sheared so its front face stays climbable
@@ -793,17 +841,29 @@ export function build(scene) {
   }
   for (const s of [-1, 1]) {
     put(tint(tube([[s * edgeX(TTOP), TTOP, 0.0], [s * edgeX((TTOP + SPIRE) / 2), (TTOP + SPIRE) / 2, 0.02], [0, SPIRE, 0.02]], t => 0.075 - 0.035 * t, { seg: 8, rings: 24 }), C.lead));
-    for (let y = TTOP + 0.6 + (s > 0 ? 0.36 : 0); y < SPIRE - 0.7; y += 0.72) { const x = s * (edgeX(y) + 0.05), q = 0.92 - 0.2 * (y - TTOP) / SH; addCrocket(x, y, 0.06, q, -s * 1.15, { lead: true }); k.ledge(x - 0.1, x + 0.1, y + 0.09, 0.14, 'stone'); }
+    for (let y = 36.5 + (s > 0 ? 0.36 : 0); y < SPIRE - 0.7; y += 0.72) { const x = s * (edgeX(y) + 0.05), q = 0.92 - 0.2 * (y - TTOP) / SH; addCrocket(x, y, 0.06, q, -s * 1.15, { lead: true }); k.ledge(x - 0.1, x + 0.1, y + 0.09, 0.14, 'stone'); }
+  }
+  // most of the lower crockets have weathered off; what is left is a slater's step, one that leads nowhere, the gilded one, and a foothold under the lucarne
+  for (const [x, y, q, c] of [[-0.68, 32.64, 1, 0], [0.8, 32.9, 1.1, 1], [0.76, 34.29, 0.95, 0]]) {
+    if (c) put(tint(place(crocket, 0, 0, 0, { s: q, rz: -1.15 }), C.gold), x, y, 0.06); else addCrocket(x, y, 0.06, q, -Math.sign(x) * 1.15, { lead: true });
+    k.ledge(x - 0.1, x + 0.1, y + 0.09, 0.14, 'stone');
+  }
+  for (const [s, y] of [[-1, 31.8], [-1, 33.6], [-1, 34.4], [1, 31.6], [1, 32.25], [1, 34.3]]) put(tint(ball(0, 0, 0, 0.055, 0.045, 0.035, 2), C.shade), s * (edgeX(y) + 0.02), y, 0.05);
+  {
+    const [x, y] = [-0.22, 32.32], step = [weather(block(0.36, 0.055, 0.15, { bevel: 0.012, wear: 0.01, cell: 0.08, seed: 5 }), C.wood).translate(0, -0.028, 0.12)];
+    for (const s of [-1, 1]) step.push(tint(tube([[s * 0.12, 0.34, 0.045], [s * 0.12, 0.05, 0.05], [s * 0.12, -0.075, 0.07], [s * 0.12, -0.075, 0.2], [s * 0.12, 0.0, 0.215]], 0.018, { seg: 6 }), C.iron), tint(ball(s * 0.12, 0.32, 0.05, 0.03, 0.03, 0.02, 1), C.iron));
+    put(join(step), x, y, 0); k.ledge(x - 0.17, x + 0.17, y, 0.2, 'wood');
   }
   // lucarnes, each with a tenant
-  for (const [ly, lw] of [[33.1, 0.9], [36.3, 0.6]]) {
+  for (const [ly, lw] of [[35, 0.9], [38.1, 0.6]]) {
     const hw = lw / 2 + 0.1, top = ly + lw * 1.3, o = opening(0, ly + 0.07, lw * 0.62, lw * 0.5, 6);
     put(stone(plate([[-hw, ly], [hw, ly], [hw, top], [-hw, top]], 0.3, { bevel: 0.02, holes: [o.slice().reverse()] }), C.pale), 0, 0, 0.08);
     put(tint(new THREE.PlaneGeometry(lw * 0.8, lw * 1.2), '#3A2D55'), 0, ly + lw * 0.62, 0.05); put(stone(sweep(o, roll(0.03)), C.dark), 0, 0, 0.23);
     for (const s of [-1, 1]) put(stone(turned([[0.05, 0], [0.05, 0.05], [0.03, 0.08], [0.028, lw * 1.1], [0.055, lw * 1.18], [0.055, lw * 1.25]], 9), C.stone), s * (hw - 0.05), ly, 0.24);
     course(-hw - 0.05, hw + 0.05, ly, [[0, -0.12], [0.16, -0.1], [0.27, -0.05], [0.27, 0], [0, 0.02]]); course(-hw - 0.05, hw + 0.05, top, [[0, -0.1], [0.2, -0.08], [0.28, -0.04], [0.28, 0], [0, 0.02]]);
+    if (lw > 0.7) for (const s of [-1, 1]) for (const y of [0.42, 0.82]) impost(s * (hw - 0.02), ly + y, 0.26, 0.14);
     ledge(-lw / 2 - 0.05, lw / 2 + 0.05, ly, 0.27); ledge(-lw / 2 - 0.05, lw / 2 + 0.05, top, 0.27);
-    const g = lw * 0.72; put(stone(plate([[-hw, 0], [hw, 0], [0, g]], 0.2, { bevel: 0.015 }), C.stone), 0, top, 0.06); put(tint(sweep([[-hw - 0.08, top - 0.02], [0, top + g + 0.04], [hw + 0.08, top - 0.02]], [[-0.02, -0.4], [-0.02, 0.2], [0.06, 0.2], [0.06, -0.4]]), C.lead)); put(stone(sweep(foil(0, top + g * 0.36, g * 0.2, 3, 0, 5), roll(0.02), { closed: true }), C.pale), 0, 0, 0.155); put(finial, 0, top + g, 0.08, { s: 0.42 });
+    const g = lw * 0.72; put(stone(plate([[-hw, 0], [hw, 0], [0, g]], 0.2, { bevel: 0.015 }), C.stone), 0, top, 0.06); put(tint(sweep([[-hw - 0.08, top - 0.02], [0, top + g + 0.04], [hw + 0.08, top - 0.02]], [[-0.02, -0.4], [-0.02, 0.2], [0.06, 0.2], [0.06, -0.4]]), C.lead)); put(tint(new THREE.CircleGeometry(g * 0.17, 16), '#3A2D55'), 0, top + g * 0.34, 0.165); put(finial, 0, top + g, 0.08, { s: 0.42 });
   }
   // orb, cross fleury and a very proud rooster
   put(tint(join([turned([[0.05, -0.3], [0.13, -0.26], [0.13, -0.2], [0.06, -0.15], [0.08, -0.08], [0.17, -0.02], [0.22, 0.1], [0.22, 0.2], [0.17, 0.32], [0.08, 0.38], [0.1, 0.42], [0.05, 0.48]], 20), place(sweep(circle(0, 0, 0.225, 24), roll(0.022), { closed: true }).rotateX(-PI / 2), 0, 0.15, 0)]), C.gold), 0, SPIRE, 0.02);
@@ -858,6 +918,13 @@ export function build(scene) {
   candles([[-4.4, 0.0, 1.2, 0.18], [-4.24, 0.0, 1.12, 0.1], [-2.05, 0.56, 0.62, 0.2], [-2.2, 0.56, 0.52, 0.12], [-1.92, 0.56, 0.5, 0.1], [2.1, 0.56, 0.6, 0.12], [2.24, 0.56, 0.5, 0.21], [2.38, 0.56, 0.62, 0.09], [3.62, 0.2, 1.15, 0.14], [3.74, 0.2, 1.05, 0.22]]);
   mesh(join(carved.splice(-1)), mat);
 
+  // a lantern lights the sundial after dark; its bracket is the step up to the clock
+  {
+    const x = 1.25, y = 20.2;
+    mesh(tint(join([place(block(0.34, 0.05, 0.2, { bevel: 0.012 }), 0, -0.025, 0.1), place(block(0.1, 0.3, 0.03, { bevel: 0.01 }), 0, -0.14, 0.015), tube([[0, -0.27, 0.03], [0, -0.22, 0.1], [0, -0.12, 0.13], [0, -0.04, 0.17]], 0.016, { seg: 6 })]), C.iron), mat, x, y, 0);
+    const lantern = prop(mesh(join([tint(turned([[0.02, 0.1], [0.03, 0.07], [0.09, 0.02], [0.095, 0], [0, 0]], 6, 0.4), C.iron), tint(turned([[0.06, -0.2], [0.085, 0], [0, 0]], 6, 0.4), '#FFD98A'), tint(turned([[0, -0.24], [0.04, -0.22], [0.07, -0.2], [0.06, -0.18], [0, -0.18]], 6, 0.4), C.iron)]), paintMat({ emissive: '#7A4A10' }), x + 0.11, y - 0.13, 0.19));
+    lantern.castShadow = false; glowAt(x + 0.11, y - 0.23, 0.3, 1.5, '#FFB35C', 0.5);
+  }
   // lamps with a moth or two
   const lampGeo = join([tint(turned([[0.22, 0], [0.24, 0.05], [0.2, 0.12], [0.12, 0.2], [0.14, 0.32], [0.09, 0.45], [0.06, 0.6], [0.055, 1.6], [0.09, 1.65], [0.055, 1.72], [0.04, 3.5], [0.09, 3.56], [0.05, 3.64], [0.05, 3.8], [0.18, 3.92], [0.18, 3.96], [0, 3.96]], 12), C.iron),
     tint(turned([[0.3, 4.52], [0.31, 4.56], [0.2, 4.68], [0.1, 4.78], [0.06, 4.86], [0.08, 4.9], [0, 5.0]], 6, 0.4), C.iron), ...Array.from({ length: 6 }, (_, i) => tint(tube([[0.16 * sin(i * PI / 3), 3.95, 0.16 * cos(i * PI / 3)], [0.23 * sin(i * PI / 3), 4.25, 0.23 * cos(i * PI / 3)], [0.29 * sin(i * PI / 3), 4.55, 0.29 * cos(i * PI / 3)]], 0.016, { seg: 5 }), C.iron)),
@@ -937,7 +1004,7 @@ export function build(scene) {
     eyes.push({ g, e, x, y, z, seed: x * 3 + y });
   };
   const owl = (c, c2) => join([stone(ball(0, -0.32, 0, 0.22, 0.3, 0.17, 3), c), stone(ball(0, 0, 0, 0.2, 0.17, 0.16, 3), c), ...[-1, 1].flatMap(s => [stone(place(crease(new THREE.ConeGeometry(0.05, 0.15, 7), 1), s * 0.14, 0.17, 0, { rz: -s * 0.4 }), c), stone(ball(s * 0.09, 0, 0.12, 0.092, 0.098, 0.05, 2), c2), stone(ball(s * 0.2, -0.32, 0.02, 0.06, 0.24, 0.13, 2), C.shade)]), tint(place(crease(new THREE.ConeGeometry(0.03, 0.08, 6), 1), 0, -0.05, 0.19, { rx: PI }), '#F2A65A')]);
-  tenant(4.95, 14.16, -0.2, 1.1, 0.085, owl('#C99E7E', '#F7E8D0')); tenant(-4.95, 14.06, -0.15, 0.9, 0.085, owl('#A995B8', '#F1E6F4')); tenant(0, 33.55, 0.08, 0.8, 0.085, owl('#8F86B4', '#E4DCF2')); tenant(-0.72, 0.66, -0.62, 0.62, 0.07);
+  tenant(4.95, 14.16, -0.2, 1.1, 0.085, owl('#C99E7E', '#F7E8D0')); tenant(-4.95, 14.06, -0.15, 0.9, 0.085, owl('#A995B8', '#F1E6F4')); tenant(0, 35.45, 0.08, 0.8, 0.085, owl('#8F86B4', '#E4DCF2')); tenant(-0.72, 0.66, -0.62, 0.62, 0.07);
 
   // swifts racing round the tower
   const swiftGeo = tint(join([place(ball(0, 0, 0, 0.05, 0.045, 0.17, 2), 0, 0, 0), ...[-1, 1].map(s => place(plate([[0, 0.07], [0.2, 0.09], [0.42, -0.02], [0.6, -0.22], [0.36, -0.1], [0.14, -0.05], [0, -0.06]], 0.018, { bevel: 0.004 }).rotateX(PI / 2), 0, 0.01, 0).applyMatrix4(new THREE.Matrix4().makeScale(s, 1, 1))), plate([[-0.02, 0], [0.02, 0], [0.07, -0.16], [0, -0.09], [-0.07, -0.16]], 0.015, { bevel: 0.003 }).rotateX(PI / 2).translate(0, 0, -0.13)]), '#4A3D66');
@@ -1012,12 +1079,15 @@ export function build(scene) {
   });
 
   return Object.assign(k, {
-    name: 'CHURCH',
+    name: 'CHURCH', camFar: 400,
     checkpoints: [
       { name: 'STEPS', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
       { name: 'GALLERY', y: GY, grips: [[-0.35, GY + 1.0], [0.35, GY + 1.0], [0.3, GY], [-0.3, GY]] },
+      { name: 'SUNDIAL', y: TBASE + 0.22, grips: [[DIAL.moon[0], DIAL.moon[1]], [DIAL.moon[0], DIAL.moon[1]], [-0.6, TBASE + 0.22], [-0.95, TBASE + 0.22]] },
       { name: 'BELFRY', y: BY, grips: [[-0.6, BY + 1.23], [0.6, BY + 1.23], [0.3, BY], [-0.3, BY]] },
+      { name: 'SPIRE', y: TTOP, grips: [[-0.3, 32.32], [-0.14, 32.32], [-0.05, TTOP], [-0.4, TTOP]] },
     ],
+    title: { grips: [[-0.6, BY + 1.23], [0.6, BY + 1.23], [0.3, BY], [-0.3, BY]] },
     sections: [
       { name: 'STEPS', y: 0 }, { name: 'PORTAL', y: 1.2 }, { name: 'NAVE', y: 5.5 }, { name: 'GALLERY', y: GY },
       { name: 'ROSE', y: 12.2 }, { name: 'TOWER', y: 18 }, { name: 'BELFRY', y: BY }, { name: 'SPIRE', y: TTOP },
