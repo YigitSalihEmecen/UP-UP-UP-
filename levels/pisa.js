@@ -128,6 +128,62 @@ const tarpTex = () => canvasTex(512, 512, (g, W, H) => {
   g.fillStyle = '#F4F1E6'; g.fillRect(0, H * 0.36, W, H * 0.2); g.fillStyle = C.red; g.fillRect(0, H * 0.36, W, 7); g.fillRect(0, H * 0.56 - 7, W, 7);
   g.fillStyle = '#2B2B2B'; g.font = `58px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('LAVORI IN CORSO', W / 2, H * 0.46, W * 0.9);
 });
+// The three closed storeys are flat from the gallery floor up into the arches, only the capitals stand out; one bay is 256 px.
+const PANEL = 4.85, LOW = 608, BAY = 256, PH = Math.round(PANEL / (7.06 * 12 * Math.PI / 180) * BAY);
+const panelTex = (bays, draw) => wrapped(canvasTex(bays * BAY, PH, (g, W, H) => draw(g, W, H, rng(bays * 7))));
+// II: while the shafts are being cleaned, a cloth hangs in front of them with their portrait on it
+const printTex = () => panelTex(8, (g, W, H, r) => {
+  const ink = a => `rgba(58,104,122,${a})`, L = (x1, y1, x2, y2, w = 3, a = 0.75) => { g.strokeStyle = ink(a); g.lineWidth = w; g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke(); };
+  g.fillStyle = '#F3EBD9'; g.fillRect(0, 0, W, H);
+  for (let b = 0; b < 8; b++) {
+    const x = b * BAY, cx = x + BAY / 2; // a column stands at cx, the bays open either side of it
+    g.fillStyle = ink(0.2); g.fillRect(x, 0, BAY, H - 34); g.fillStyle = ink(0.12); g.fillRect(x + 40, 0, BAY - 80, H - 34);
+    for (let y = 26; y < H - 40; y += 30) L(x, y, x + BAY, y, 1.5, 0.22);
+    g.fillStyle = '#F8F3E6'; g.fillRect(cx - 30, 0, 60, H - 62); g.fillRect(cx - 44, H - 62, 88, 28);
+    g.fillStyle = ink(0.18); g.fillRect(cx + 10, 0, 20, H - 62);
+    for (let i = 0; i < 6; i++) L(cx + 12 + i * 3, 0, cx + 12 + i * 3, H - 62, 1, 0.3);
+    if (b % 3 === 1) for (let y = -60; y < H - 90; y += 44) L(cx - 30, y + 60, cx + 30, y + 18, 2.5, 0.6); else if (b % 3 === 2) for (const q of [-16, 0, 16]) L(cx + q, 0, cx + q, H - 62, 2, 0.45);
+    L(cx - 30, 0, cx - 30, H - 62); L(cx + 30, 0, cx + 30, H - 62); for (const y of [62, 48, 34]) L(cx - 44, H - y, cx + 44, H - y, y === 48 ? 2 : 3); L(cx - 44, H - 62, cx - 44, H - 34); L(cx + 44, H - 62, cx + 44, H - 34);
+  }
+  g.fillStyle = '#F8F3E6'; g.fillRect(0, H - 34, W, 34); L(0, H - 34, W, H - 34);
+  const tag = (x, y, t, size, col = '#B3282D') => { g.fillStyle = '#F8F3E6'; g.font = `${size}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; const w = g.measureText(t).width; g.fillRect(x - w / 2 - 14, y - size * 0.7, w + 28, size * 1.4); g.strokeStyle = col; g.lineWidth = 4; g.strokeRect(x - w / 2 - 14, y - size * 0.7, w + 28, size * 1.4); g.fillStyle = col; g.fillText(t, x, y + 2); };
+  tag(BAY * 1.62, H - 360, 'TORNO SUBITO', 52); tag(BAY * 6.5, H - 400, 'QUI SOTTO: DRITTA', 44, '#3A687A');
+  // seams, folds and the brass eyelets it is laced by
+  for (let b = 0; b <= 8; b += 2) { g.fillStyle = 'rgba(150,120,80,0.35)'; g.fillRect(b * BAY - 3, 0, 6, H); }
+  for (let i = 0; i < 26; i++) { const x = r() * W, l = 60 + r() * 240, up = r() < 0.5; g.fillStyle = `rgba(120,95,60,${0.06 + r() * 0.09})`; g.beginPath(); g.moveTo(x - 9, up ? 0 : H); g.lineTo(x + 9, up ? 0 : H); g.lineTo(x + (r() - 0.5) * 60, up ? l : H - l); g.fill(); }
+  for (let x = 32; x < W; x += 64) for (const y of [H - 13]) { g.fillStyle = '#C79A3E'; g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); g.fillStyle = '#5A4630'; g.beginPath(); g.arc(x, y, 3.2, 0, 7); g.fill(); }
+});
+// IV: after the crack of 1838 the arcade was bricked up flush, the shafts still showing in the wall
+const brickTex = () => panelTex(4, (g, W, H, r) => {
+  g.fillStyle = '#D9B08C'; g.fillRect(0, 0, W, H);
+  const bh = 15, bw = 46, tones = ['#D08C6C', '#C98164', '#D79A78', '#C57A62', '#DDA684'];
+  for (let j = 0; j * bh < H; j++) for (let i = -1; i * bw < W; i++) { g.fillStyle = tones[Math.floor(r() * 5)]; const x = i * bw + (j % 2) * 23; for (const o of [0, W]) g.fillRect(x + o + 1.2, j * bh + 1.2, bw - 2.4, bh - 2.4); }
+  for (let i = 0; i < 9; i++) { const x = r() * W, y = r() * H; g.fillStyle = `rgba(243,232,212,${0.45 + r() * 0.4})`; for (const o of [-W, 0, W]) { g.beginPath(); for (let a = 0; a < 6.3; a += 0.45) { const q = 24 + r() * 46; g.lineTo(x + o + Math.cos(a) * q * 1.3, y + Math.sin(a) * q); } g.fill(); } }
+  for (let b = 0; b < 4; b++) { const cx = (b + 0.5) * BAY; g.fillStyle = '#F6EEDD'; g.fillRect(cx - 30, 0, 60, H); g.fillStyle = 'rgba(126,151,138,0.28)'; g.fillRect(cx + 12, 0, 18, H); for (const y of [H * (0.28 + r() * 0.1), H * (0.62 + r() * 0.14)]) { g.fillStyle = 'rgba(140,118,88,0.6)'; g.fillRect(cx - 30, y, 60, 3); } g.fillStyle = 'rgba(110,70,50,0.75)'; g.fillRect(cx - 32, 0, 3, H); g.fillRect(cx + 29, 0, 3, H); }
+  const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, 'rgba(90,60,50,0.22)'); gr.addColorStop(0.16, 'rgba(90,60,50,0)'); gr.addColorStop(0.85, 'rgba(120,130,80,0)'); gr.addColorStop(1, 'rgba(120,130,80,0.3)'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+});
+// VI: the ringers' loggia was closed in and painted: the night procession of the boats under a sky of gilt stars
+const frescoTex = () => panelTex(8, (g, W, top, r) => {
+  const H = LOW, T = LOW - top; g.translate(0, -T);
+  const sky = g.createLinearGradient(0, T, 0, H); sky.addColorStop(0, '#2F5C96'); sky.addColorStop(0.72, '#6D9CC0'); sky.addColorStop(0.78, '#E9C9A0'); g.fillStyle = sky; g.fillRect(0, T, W, top);
+  const star = (x, y, q) => { g.fillStyle = C.gold; g.beginPath(); for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, k = i % 2 ? q * 0.38 : q; g.lineTo(x + Math.sin(a) * k, y - Math.cos(a) * k); } g.fill(); };
+  for (let j = -4; j < 5; j++) for (let i = 0; i < 24; i++) star((i + (j & 1) * 0.5 + 0.25) * W / 24, 34 + j * 66, 9);
+  const hill = (y0, amp, col, f) => { g.fillStyle = col; g.beginPath(); g.moveTo(0, H); for (let x = 0; x <= W; x += 8) g.lineTo(x, y0 - amp * (0.5 + 0.5 * Math.sin(x / W * Math.PI * 2 * f + f))); g.lineTo(W, H); g.fill(); };
+  hill(H * 0.72, 60, '#8FAE8C', 3); hill(H * 0.76, 40, '#6F9470', 5);
+  for (let i = 0; i < 22; i++) { const x = r() * W, y = H * 0.7 - r() * 20, h = 26 + r() * 34; g.fillStyle = '#4C7558'; g.beginPath(); g.ellipse(x, y - h / 2, 6, h / 2, 0, 0, 7); g.fill(); }
+  for (const x of [0.16, 0.43, 0.68, 0.93]) { const X = x * W, Y = H * 0.71; for (const [dx, w, h, c] of [[-44, 26, 40, '#F1DDC0'], [-18, 20, 74, '#E3A98B'], [2, 30, 50, '#F6EBD6'], [32, 18, 92, '#E8C79B']]) { g.fillStyle = c; g.fillRect(X + dx, Y - h, w, h + 14); g.fillStyle = C.roseDark; g.beginPath(); g.moveTo(X + dx - 3, Y - h); g.lineTo(X + dx + w / 2, Y - h - 12); g.lineTo(X + dx + w + 3, Y - h); g.fill(); g.fillStyle = '#7A5A4C'; g.fillRect(X + dx + w / 2 - 3, Y - h + 12, 6, 10); } }
+  g.fillStyle = '#3F7C95'; g.fillRect(0, H * 0.78, W, H); g.strokeStyle = 'rgba(240,235,215,0.6)'; g.lineWidth = 3;
+  for (let j = 0; j < 6; j++) for (let x = (j % 2) * 26; x < W; x += 52) { g.beginPath(); g.arc(x, H * 0.82 + j * 19, 17, 0.4, 2.7); g.stroke(); }
+  const robes = ['#C8553D', '#F1E3C6', '#6A8F5B', '#D9A441', '#8C5B8A', '#E59A7B'];
+  for (let b = 0; b < 4; b++) {
+    const X = (b + 0.5) * W / 4 + (r() - 0.5) * 40, Y = H * 0.87;
+    for (let i = 0; i < 5; i++) { const x = X - 92 + i * 46, h = 80 + (i % 2) * 10; g.fillStyle = robes[(b * 5 + i) % 6]; g.beginPath(); g.moveTo(x - 17, Y); g.quadraticCurveTo(x - 15, Y - h, x, Y - h); g.quadraticCurveTo(x + 15, Y - h, x + 17, Y); g.fill(); g.strokeStyle = 'rgba(60,40,40,0.55)'; g.lineWidth = 2.5; g.stroke(); g.fillStyle = C.gold; g.beginPath(); g.arc(x, Y - h - 10, 18, 0, 7); g.fill(); g.fillStyle = '#EFC7A3'; g.beginPath(); g.ellipse(x, Y - h - 8, 10, 12.5, 0, 0, 7); g.fill(); g.fillStyle = '#4A342C'; g.fillRect(x - 5, Y - h - 10, 3, 3); g.fillRect(x + 3, Y - h - 10, 3, 3); g.fillRect(x - 3, Y - h - 2, 6, 2); g.strokeStyle = '#8A5E3C'; g.lineWidth = 4; g.beginPath(); g.moveTo(x + 14, Y - 10); g.lineTo(x + 20, Y - h - 34); g.stroke(); g.fillStyle = '#FFF1B8'; g.beginPath(); g.ellipse(x + 20, Y - h - 42, 5, 10, 0, 0, 7); g.fill(); }
+    g.fillStyle = '#9A5F3E'; g.beginPath(); g.moveTo(X - 160, Y - 40); g.quadraticCurveTo(X - 128, Y + 34, X - 70, Y + 34); g.lineTo(X + 80, Y + 34); g.quadraticCurveTo(X + 138, Y + 30, X + 168, Y - 52); g.quadraticCurveTo(X + 126, Y - 6, X + 90, Y - 6); g.lineTo(X - 90, Y - 6); g.quadraticCurveTo(X - 130, Y - 8, X - 160, Y - 40); g.fill(); g.strokeStyle = '#5E3828'; g.lineWidth = 4; g.stroke(); g.strokeStyle = C.gold; g.lineWidth = 5; g.beginPath(); g.moveTo(X - 100, Y + 8); g.lineTo(X + 104, Y + 8); g.stroke();
+  }
+  for (const y of [H - 5]) { g.fillStyle = '#B9705E'; g.fillRect(0, y - 8, W, 16); g.fillStyle = C.gold; g.fillRect(0, y + (y < 9 ? 8 : -12), W, 4); }
+  veins(g, r, W, H, 9, { alpha: 0.3 }); // hair cracks, and plaster where the paint has gone
+  for (let i = 0; i < 7; i++) { const x = r() * W, y = H * (0.1 + r() * 0.85), q = 10 + r() * 24; g.fillStyle = '#EADCC2'; g.beginPath(); for (let a = 0; a < 6.3; a += 0.5) g.lineTo(x + Math.cos(a) * q * (0.7 + r() * 0.7) * 1.5, y + Math.sin(a) * q * (0.6 + r() * 0.6)); g.fill(); }
+});
 const flagTex = () => canvasTex(384, 256, (g, W, H) => { // the Pisan cross
   g.fillStyle = C.red; g.fillRect(0, 0, W, H); g.fillStyle = '#fff'; g.translate(W / 2, H / 2);
   for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(-9, 0); g.lineTo(-24, 74); g.lineTo(24, 74); g.lineTo(9, 0); g.fill(); for (const [x, y] of [[-27, 74], [27, 74], [0, 88]]) { g.beginPath(); g.arc(x, y, 11, 0, 7); g.fill(); } }
@@ -510,7 +566,9 @@ export function build(scene) {
   const RS = 6.75, RO = 7.2, ROPEN = 0.534;
   const colPhi = c => (6 + 12 * c) * D;
   const front = [-4, -3, -2, -1, 0, 1, 2, 3];
-  const skipCol = new Set(['1:1', '1:2']), noHold = new Set(['1:-2', '1:-3', '1:-4', '3:0', '3:-1']);
+  const skipCol = new Set(['0:1', '0:2']), noHold = new Set(['0:-2', '0:-3', '0:-4', '4:0', '4:-1']);
+  // storeys II, IV and VI are closed in: a printed sheet, a walled-up arcade, a fresco
+  const RP = 7.06, shut = i => i % 2 === 1;
   // no two neighbours alike: shaft kind, stone and capital for columns -5..4 of each storey
   const KINDS = ['plain plain spiral plain plain fluted plain knot plain plain', 'plain fluted plain plain plain plain plain plain octagon plain', 'fluted plain plain knot plain plain spiral plain plain plain', 'plain octagon plain plain plain plain plain fluted plain spiral', 'plain plain fluted plain rope plain plain plain knot plain', 'spiral plain plain octagon plain plain fluted plain plain plain'].map(s => s.split(' '));
   const CAPS = ['acanthus', 'heads', 'crockets', 'lions', 'acanthus', 'eagle', 'crockets'];
@@ -518,12 +576,17 @@ export function build(scene) {
   const voussoir = [[C.marble, C.green, null], [C.marble, C.rose, null], [C.marble, C.cream, C.rose]].map(([a, b, key]) => archGeo([[ROPEN, 0], [ROPEN, 0.055], [ROPEN + 0.03, 0.08], [ROPEN + 0.11, 0.08], [ROPEN + 0.14, 0.055], [ROPEN + 0.14, 0]], { n: 11, colors: [a, b], key }));
   const doorway = (() => { const pts = []; line(pts, [-0.66, 0], [-0.45, 0]); line(pts, [-0.45, 0], [-0.45, 1.9]); const A = []; arc(A, 0, 1.9, 0.45, Math.PI, 0, 16); pts.push(...A); line(pts, [0.45, 1.9], [0.45, 0]); line(pts, [0.45, 0], [0.66, 0]); line(pts, [0.66, 0], [0.66, 5.5], 0.5); line(pts, [0.66, 5.5], [-0.66, 5.5]); line(pts, [-0.66, 5.5], [-0.66, 0], 0.5); return new THREE.Shape(pts); })();
   const jambArch = archGeo([[0.45, 0], [0.45, 0.05], [0.48, 0.07], [0.58, 0.07], [0.61, 0.05], [0.61, 0]], { n: 9, colors: [C.cream, C.marble], key: C.rose });
+  const START = { 1: [0, 1.53], 3: [0, 1.53], 5: [0.1, 1.53] };
+  const closeIn = (i, yb) => {
+    put(toon('#fff', { map: [printTex, brickTex, frescoTex][i >> 1](), vertexColors: true }), ringGeo([[RP, yb + 0.15], [RP, yb + 0.15 + PANEL]], { plain: true, chip: 0, base: '#fff', uv: (q, y) => [q / RP / (12 * D) / (i === 3 ? 4 : 8) + 0.5, (y - yb - 0.15) / PANEL] }));
+  };
   for (let i = 0; i < 6; i++) {
     zone = 'loggia' + i;
     const yb = gb(i), ys = yb + 4.35, yc = yb + 5.5, mWall = walls[i % 2], uo = i * 0.37;
     put(mTrim, ringGeo([[7.16, yb], [7.24, yb + 0.03], [7.24, yb + 0.15], [7.2, yb + 0.18], [6.4, yb + 0.18], [4.5, yb + 0.18]], { seed: 10 + i, step: 0.12, base: C.cream }));
     for (let c = -8; c <= 7; c++) {
       if (skipCol.has(`${i}:${c}`)) continue;
+      if (shut(i)) { const [x, z] = onR(colPhi(c), RC); many('cap:' + CAPS[(c + 9 + i * 3) % 7], { x, y: ys - CAPH, z, ry: colPhi(c), s: 1, color: '#F9F2E4' }); continue; }
       const q = c + 5, kind = q >= 0 && q < 10 ? KINDS[i][q] : 'plain';
       column(colPhi(c), RC, yb + 0.18, ys, 0.17, kind, kind === 'knot' || kind === 'spiral' ? (c & 1 ? 3 : 0) : Math.floor(rand() * 7), CAPS[(c + 9 + i * 3) % 7]);
       if (kind === 'plain' && rand() < 0.4) { // a let-in patch, or an iron collar where a shaft once split
@@ -542,6 +605,7 @@ export function build(scene) {
     put(mTrim, ringGeo([[RO, yc - 0.03], [7.27, yc], [7.27, yc + 0.055], [7.24, yc + 0.07], [7.25, yc + 0.2], [7.44, yc + 0.22], [7.45, yc + 0.28], [7.47, yc + 0.33], [7.51, yc + 0.39], [7.52, yc + 0.47], [7.5, yc + 0.5], [RI, yc + 0.5]], { seed: 20 + i, step: 0.16, base: i % 2 ? C.marble : C.cream }));
     onRing(['dentil', 'egg', 'tongue'][i % 3], [7.31, 7.31, 7.29][i % 3], yc + 0.14, [0.21, 0.24, 0.2][i % 3]);
     // the wall inside, its doorway to the stair, and two slit windows
+    if (shut(i)) closeIn(i, yb); else {
     for (const s of [-1, 1]) put(mWall, ringGeo([[RI, yb], [RI, yb + 2.8], [RI, yc]], { a0: s < 0 ? -FRONT : 0.104, a1: s < 0 ? -0.104 : FRONT, step: 0.2, chip: 0, plain: true, base: '#fff', uv: (q, y) => [q / STOREY + uo, (y - yb) / STOREY] }));
     put(mWall, bend(mapUV(new THREE.ExtrudeGeometry(doorway, { depth: 0.5, bevelEnabled: false }), (x, y) => [x / STOREY + uo, y / STOREY]).translate(0, yb, -0.506), RI, 0));
     put(mTrim, bend(jambArch.clone().translate(0, yb + 1.9, 0), RI, 0));
@@ -566,27 +630,49 @@ export function build(scene) {
     // iron ties hold every third column to the wall behind
     for (let c = -7; c <= 6; c += 3) { const [x, z] = onR(colPhi(c), RI), [x2, z2] = onR(colPhi(c), RC); put(mPaint, rod(V(x, ys - 0.08, z), V(x2, ys - 0.08, z2), 0.026, '#6E6A6C', 8)); }
     if (inside.length) { const m = k.mesh(join(inside), mPaint, tilt); m.userData.prop = true; }
+    }
     // holds across the front
-    ledgeS(-6.2, 6.2, yb + 0.18, 7.24, 'stone', i % 2 === 0 ? { cp: i / 2 + 1 } : undefined);
+    ledgeS(-6.2, 6.2, yb + 0.18, 7.24, 'stone', { cp: [1, 2, , 3, , 4][i] });
     for (const cc of front) {
       if (skipCol.has(`${i}:${cc}`)) continue;
       const phi = colPhi(cc);
-      if (!noHold.has(`${i}:${cc}`)) vertical(phi, RC + 0.17, yb + 0.42, ys - 0.4);
+      if (!shut(i) && !noHold.has(`${i}:${cc}`)) vertical(phi, RC + 0.17, yb + 0.42, ys - 0.4);
       const [x, z] = onR(phi, RC + 0.23);
       H(x - 0.23, ys, x + 0.23, ys, z);
     }
     for (const b of [-4, -3, -2, -1, 0, 1, 2, 3, 4]) arcS(RO * 12 * b * D, ys, ROPEN + 0.05, RO + 0.05);
     ledgeS(-6.2, 6.2, yc + 0.06, 7.22);
-    if (i !== 2) ledgeS(-6.4, 6.4, yc + 0.5, 7.52); else { ledgeS(-6.4, -2.4, yc + 0.5, 7.52); ledgeS(2.4, 6.4, yc + 0.5, 7.52); }
+    if (i !== 1) ledgeS(-6.4, 6.4, yc + 0.5, 7.52); else { ledgeS(-6.4, -2.4, yc + 0.5, 7.52); ledgeS(2.4, 6.4, yc + 0.5, 7.52); }
     SOL(-7, 7, yb, ys, RC + 0.17); SOL(-7, 7, ys, yc, RO + 0.05); SOL(-7, 7, yc, yb + HG, 7.52);
   }
   for (const [i, a, s, t] of [[0, -44, 1, 'c'], [0, 38, 0.7, 't'], [1, 47, 0.8, 'c'], [2, -36, 0.7, 'c'], [2, 29, 0.6, 't'], [3, 42, 1.1, 'c'], [3, -48, 0.8, 't'], [4, -33, 0.9, 'c'], [4, 50, 0.7, 'c'], [5, 40, 0.8, 't'], [5, -46, 1, 'c']]) weeds.push([a * D, 7.46, gb(i) + HG, s, t]);
 
-  // ---------- loggia II: restoration — scaffold and netting on the left, two columns out on the right ----------
+  // ---------- the only holds on the closed storeys. Gilt or gold tape marks the one the way turns on ----------
+  const stick = (i, [x, y], w, out, mat, pieces, o) => { // pieces are modelled with the wall at z = 0 and the grip at y = 0
+    const phi = Math.asin(x / RP), z = RP * Math.cos(phi) + out;
+    zone = 'loggia' + i; for (const [m, g] of pieces) put(m, at(g, phi, RP, gb(i) + y));
+    return H(x - w / 2, gb(i) + y, x + w / 2, gb(i) + y, z, z, mat, o);
+  };
+  const tube = (w, r = 0.055, col = C.galv) => tint(new THREE.CylinderGeometry(r, r, w, 14).rotateZ(Math.PI / 2), col);
+  const eyelet = r => tint(new THREE.TorusGeometry(r, 0.018, 7, 20).translate(0, 0, 0.01), '#C79A3E');
+  const clampG = tint(join([turned([[0.055, -0.05], [0.08, -0.04], [0.08, 0.04], [0.055, 0.05]], 12).rotateZ(Math.PI / 2), block(0.07, 0.05, 0.16, { bevel: 0.01 }).translate(0.0, 0.0, 0.05)]), '#D9A13B');
+  const poleEnd = (w, cap) => [[mPaint, join([tube(w).translate(0, -0.055, 0.22), ...(w > 0.4 ? [-0.27, 0.27] : [0]).flatMap(x => [tint(new THREE.CylinderGeometry(0.05, 0.05, 0.26, 12).rotateX(Math.PI / 2).translate(x * w, -0.055, 0.09), C.galv), eyelet(0.085).translate(x * w, -0.055, 0), clampG.clone().translate(x * w, -0.055, 0.22)]), ...[-1, 1].map(q => tint(new THREE.CylinderGeometry(0.066, 0.066, 0.07, 14).rotateZ(Math.PI / 2), cap).translate(q * (w / 2 - 0.02), -0.055, 0.22))])]];
+  const putlog = (w, tape) => [[mWood, tint(block(w, 0.17, 0.36, { bevel: 0.022, wear: 0.018, cell: 0.12 }), '#C58F54').translate(0, -0.085, 0.13)], [mPaint, join([tint(block(w + 0.014, 0.184, 0.09, { bevel: 0.006 }), tape).translate(0, -0.085, 0.225), tint(block(0.1, 0.18, 0.02, { bevel: 0 }), tape).translate(0, -0.085, 0.305), ...[-1, 1].map(q => tint(block(0.02, 0.24, 0.02, { bevel: 0 }), '#C79A3E').translate(q * (w / 2 + 0.03), -0.085, 0.01)), ...[-1, 1].map(q => tint(block(w + 0.08, 0.02, 0.02, { bevel: 0 }), '#C79A3E').translate(0, -0.085 + q * 0.12, 0.01))])]];
+  const corbel = (w, heads, gilt) => [[mTrim, join([marbleC(block(w, 0.09, 0.27, { bevel: 0.018, wear: 0.02, cell: 0.1 }), C.marble).translate(0, -0.045, 0.125), marbleC(block(w * 0.86, 0.06, 0.2, { bevel: 0.015 }), gilt ? C.gold : C.green).translate(0, -0.12, 0.09), ...heads.map(([x, g]) => place(g, x, -0.3, 0.1))])]];
+  const starG = q => plate(Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, k = i % 2 ? q * 0.55 : q; return [-Math.sin(a) * k, Math.cos(a) * k]; }), 0.2, { bevel: 0.02 });
+  const boss = (w, gilt) => [[mPaint, join([tint(starG(w * 0.62), gilt ? C.gold : '#C9A66B').translate(0, -w * 0.4, 0.09), tint(block(w * 0.8, 0.07, 0.3, { bevel: 0 }), gilt ? '#F6D985' : '#DDBE86').translate(0, -0.035, 0.15)])]];
+  const red = '#E8372B', man = [[0, manHead(0.28)]], lady = [[0, manHead(0.28, 1)]], lion = [[0, lionHead(0.3)]];
+  const CRUX = {
+    1: [[[0, 1.53], 0.5, poleEnd(0.5, red)], [[0.85, 0.95], 0.34, putlog(0.34, '#FFD23F')], [[-0.5, 2.3], 0.34, poleEnd(0.36, red)], [[0.55, 1.95], 0.34, poleEnd(0.36, red)], [[-1.78, 3.36], 0.34, putlog(0.34, '#C58F54')]],
+    3: [[[0, 1.53], 0.5, corbel(0.5, [[-0.14, manHead(0.26)], [0.14, manHead(0.26, 1)]])], [[0.72, 0.95], 0.34, corbel(0.34, [[0, tint(lionHead(0.3), C.gold)]], true)], [[0.35, 2.27], 0.34, corbel(0.34, lion)], [[-0.98, 1.66], 0.34, corbel(0.34, lady)], [[1.33, 1.97], 0.34, corbel(0.34, man)], [[1.55, 3.45], 0.34, corbel(0.34, lady)]],
+    5: [[[0.1, 1.53], 0.5, boss(0.5)], [[2.0, 3.05], 0.56, boss(0.56, true)]],
+  };
+  for (const i in CRUX) for (const [p, w, g] of CRUX[i]) stick(+i, p, w, 0.26, i === '3' ? 'stone' : i === '1' ? 'metal' : 'stone', g);
+  // ---------- loggia I: restoration — scaffold and netting on the left, two columns out on the right ----------
   const loose = [];
   {
-    zone = 'loggia1';
-    const yb = gb(1), RSC = 7.95, ph = [-44, -31, -18].map(a => a * D);
+    zone = 'loggia0';
+    const yb = gb(0), RSC = 7.95, ph = [-44, -31, -18].map(a => a * D);
     const tg = new THREE.PlaneGeometry(7.38 * 34 * D, 4.25, 60, 14).translate(0, yb + 2.33, 0), tp = tg.attributes.position;
     for (let i = 0; i < tp.count; i++) { const x = tp.getX(i), y = tp.getY(i), v = (y - yb - 0.2) / 4.25; tp.setZ(i, 0.035 * Math.sin(x * 7 + v * 2) * (1 - 0.5 * v) + 0.05 * Math.sin(v * Math.PI) - 0.02); if (v < 0.02 || v > 0.98) tp.setY(i, y + 0.035 * Math.cos(x * 7)); }
     tg.computeVertexNormals(); put(toon('#fff', { map: tarpTex(), vertexColors: true }), bend(tg, 7.36, -30 * D));
@@ -628,11 +714,11 @@ export function build(scene) {
     // the shaft that came out, asleep on its side
     put(mCol, at(place(paint(shaft('fluted', 0.17, 1.5), () => '#E9C3AE'), 0, 0, 0, { rz: Math.PI / 2 }), 30 * D, 6.42, yb + 0.35).translate(1.0, 0, -0.35));
   }
-  // ---------- loggia III: the cornice is coming apart — loose blocks on top, chips falling ----------
+  // ---------- loggia III: the cornice is coming apart — loose blocks at its foot, chips falling ----------
   const plaque = (phi, R, y, w, h, tex, tiltZ = 0) => { const [x, z] = onR(phi, R), g = new THREE.Group(); g.position.set(x, y, z); g.rotation.set(0, phi, tiltZ, 'YXZ'); tilt.add(g); const m = k.mesh(new THREE.PlaneGeometry(w, h).translate(0, 0, 0.021), toon('#fff', { map: tex }), g); m.castShadow = false; k.mesh(tint(block(w + 0.03, h + 0.03, 0.04, { bevel: 0.012 }), '#8C7A5E'), mPaint, g); return g; };
   {
     zone = 'loggia2';
-    const yb = gb(2), yt = yb + HG, crackMat = toon('#fff', { vertexColors: true, map: wrapped(canvasTex(256, 256, (g, W) => { const r = rng(5); g.fillStyle = '#fff'; g.fillRect(0, 0, W, W); g.strokeStyle = 'rgba(82,58,46,0.9)'; g.lineJoin = 'round'; for (let i = 0; i < 7; i++) { let x = r() * W, y = i * 40; g.lineWidth = 2 + r() * 2; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 9; j++) { x += (r() - 0.5) * 16; y += 5 + r() * 9; g.lineTo(x, y); } g.stroke(); } })) });
+    const yb = gb(2), yt = yb, crackMat = toon('#fff', { vertexColors: true, map: wrapped(canvasTex(256, 256, (g, W) => { const r = rng(5); g.fillStyle = '#fff'; g.fillRect(0, 0, W, W); g.strokeStyle = 'rgba(82,58,46,0.9)'; g.lineJoin = 'round'; for (let i = 0; i < 7; i++) { let x = r() * W, y = i * 40; g.lineWidth = 2 + r() * 2; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 9; j++) { x += (r() - 0.5) * 16; y += 5 + r() * 9; g.lineTo(x, y); } g.stroke(); } })) });
     [-1.8, -0.6, 0.6, 1.8].forEach((s, i) => {
       const phi = s / 7.3, [x, z] = onR(phi, 7.28);
       const blk = k.mesh(marbleC(block(1.13, 0.26, 0.42, { bevel: 0.035, wear: 0.035, seed: i + 2, cell: 0.13 }), i % 2 ? '#F0CDB2' : '#F6E3C6', { blotch: 0.12 }), crackMat, tilt);
@@ -644,10 +730,10 @@ export function build(scene) {
     plaque(colPhi(-1), RC + 0.2, yb + 2.1, 0.62, 0.34, textTex(512, 280, '#F7D23E', '#1C1C1C', ['ATTENZIONE', 'CADUTA CALCINACCI'], 66), 0.05);
     for (const [a, R, s] of [[-29, 7.0, 0.26], [-27, 7.05, 0.15], [15, 6.6, 0.2], [27, 6.95, 0.18], [31, 6.7, 0.28]]) put(mTrim, at(marbleC(rock(Math.round(s * 100))), a * D, R, yb + 0.2 + s * 0.3, { s, sy: s * 0.75 }));
   }
-  // ---------- loggia IV: two cracked columns wrapped and propped with a timber frame ----------
+  // ---------- loggia V: two cracked columns wrapped and propped with a timber frame ----------
   {
-    zone = 'loggia3';
-    const yb = gb(3), z = 7.55;
+    zone = 'loggia4';
+    const yb = gb(4), z = 7.55;
     for (const cc of [0, -1]) for (let y = yb + 0.8; y < yb + 3.7; y += 0.7) put(mPaint, at(tint(join([turned([[0.17, -0.04], [0.195, -0.035], [0.195, 0.035], [0.17, 0.04]], 18), block(0.08, 0.11, 0.08, { bevel: 0.015 }).translate(cc ? -0.17 : 0.17, 0, 0.09)]), C.iron), colPhi(cc), RC, y));
     const wood = (x1, y1, x2, y2, t = 0.14, col = C.wood, dz = 0) => { put(mWood, beam(V(x1, y1, z + dz), V(x2, y2, z + dz), t, t, col, Math.round(y1 * 7 + x1 * 3))); H(x1, y1, x2, y2, z + dz + t / 2, z + dz + t / 2, 'wood'); };
     for (const x of [-0.62, 0.62]) wood(x, yb + 0.2, x, yb + 5.2, 0.17, '#C08E52');
@@ -706,7 +792,7 @@ export function build(scene) {
   { const c = cloth(1.9, 1.25, { nx: 18, waves: 1.1, droop: 0.2 }), m = k.mesh(c.g, toon('#fff', { map: flagTex(), side: THREE.DoubleSide }), tilt); m.position.set(0.06, YB2 + 3.65, 0); m.userData.prop = true; m.frustumCulled = false; flaps.push({ c, y: YB2, ph: 0 }); }
   weeds.push([-0.75, 6.25, YT + 0.35, 0.8, 't'], [0.6, 5.6, YT + 0.7, 0.7, 't'], [0.85, 7.4, YT, 0.9, 'c'], [-0.42, RB + 0.2, YB2, 0.55, 'c']);
   // belfry and terrace holds
-  ledgeS(-6, 6, YT + 0.52, 7.19, 'metal'); ledgeS(-6, 6, YT + 0.97, 7.19, 'metal', { cp: 4 });
+  ledgeS(-6, 6, YT + 0.52, 7.19, 'metal'); ledgeS(-6, 6, YT + 0.97, 7.19, 'metal', { cp: 5 });
   ledgeS(-5, 5, YT + 0.35, 6.3); ledgeS(-4.6, 4.6, YT + 0.7, 5.65); ledgeS(-4.2, 4.2, YB0, 5.05);
   for (const b of [-1, 0, 1]) {
     const sc = RB * 30 * b * D;
@@ -741,13 +827,13 @@ export function build(scene) {
   });
   // ---------- a painters' cradle hangs off the terrace ----------
   {
-    const dx0 = 2.0, dz0 = 6.86, col = '#6B7480';
+    const dx0 = 1.7, dz0 = 6.86, col = '#6B7480';
     put(mPaint, tint(tubeGeo([V(dx0, YT + 0.05, dz0), V(dx0, YT + 1.2, dz0 - 0.02), V(dx0, YT + 1.72, dz0 + 0.2), V(dx0, YT + 1.84, 7.8), V(dx0, YT + 1.8, 8.25)], [0.075, 0.055], { seg: 12, rings: 26 }), col));
     put(mPaint, tint(turned([[0.2, 0], [0.2, 0.05], [0.12, 0.08], [0.1, 0.2], [0, 0.2]], 14), C.iron).translate(dx0, YT, dz0));
     put(mPaint, tint(join([turned([[0.13, -0.035], [0.15, -0.03], [0.12, 0], [0.15, 0.03], [0.13, 0.035]], 18).rotateZ(Math.PI / 2), block(0.1, 0.3, 0.07, { bevel: 0.015 }).translate(0, 0.07, 0)]), '#D9A13B').translate(dx0, YT + 1.7, 8.25));
     const [px, py] = P(dx0, YT + 1.72);
-    const cr = k.mover(px, py, t => 0.26 * Math.sin(t * 0.55));
-    const cy = -4.7, z = 7.8, w = 1.7, G = [], add = (g, c, x, y, zz) => G.push(tint(g, c).translate(x, y, zz));
+    const cr = k.mover(px, py, t => 0.13 * Math.sin(t * 0.8));
+    const cy = -6.65, z = 7.8, w = 1.7, G = [], add = (g, c, x, y, zz) => G.push(tint(g, c).translate(x, y, zz));
     for (const q of [-0.2, 0, 0.2]) add(block(w, 0.06, 0.19, { bevel: 0.012, wear: 0.01 }), q ? C.wood : '#A2723F', 0, cy, z + q);
     for (const [y, r] of [[0.98, 0.034], [0.5, 0.028]]) add(turned([[0, -w / 2], [r, -w / 2], [r, w / 2], [0, w / 2]], 10).rotateZ(Math.PI / 2), C.galv, 0, cy + y, z + 0.28);
     for (const s of [-1, 1]) {
@@ -759,6 +845,7 @@ export function build(scene) {
     pot(-0.55, C.rose); pot(-0.3, C.marble); pot(0.6, C.green); add(turned([[0.012, 0], [0.018, 0.2], [0.035, 0.22], [0.03, 0.32], [0, 0.33]], 8).rotateZ(-0.4), C.wood, 0.55, cy + 0.12, z + 0.12);
     k.mesh(join(G), mPaint, cr.group);
     const pan = k.mesh(new THREE.PlaneGeometry(w - 0.24, 0.36), toon('#fff', { map: textTex(640, 160, '#E8372B', '#FFF6E4', ['VERNICE FRESCA'], 62), side: THREE.DoubleSide }), cr.group); pan.position.set(0, cy + 0.27, z + 0.3); pan.castShadow = false;
+    k.hold(px - w / 2 + 0.05, py + cy + 0.03, px + w / 2 - 0.05, py + cy + 0.03, z + 0.29, 'wood', { mover: cr });
     k.hold(px - w / 2 + 0.1, py + cy + 1.0, px + w / 2 - 0.1, py + cy + 1.0, z + 0.32, 'metal', { mover: cr });
     k.hold(px - w / 2 + 0.1, py + cy + 0.52, px + w / 2 - 0.1, py + cy + 0.52, z + 0.31, 'metal', { mover: cr });
   }
@@ -941,8 +1028,8 @@ export function build(scene) {
       body.scale.y = 1 + 0.035 * Math.sin(t * 1.7); hd.position.set(-0.29 + up * 0.06, 0.105 + up * 0.065, 0.06); hd.rotation.set(0.12 * (1 - up), up * clamp(rig ? (rig.pos.x - x) * 0.25 : 0, -0.7, 0.7), 0.14 * (1 - up)); eyes.visible = up > 0.5 && Math.sin(t * 0.9) > -0.97; tail.rotation.z = Math.sin(t * 1.4) * 0.1 + up * 0.14 * Math.sin(t * 5);
     });
   }
-  { // the bell-ringer's washing, strung between two columns of loggia VI
-    const a = onR(colPhi(-3), RC + 0.19), b = onR(colPhi(-1), RC + 0.19), y = gb(5) + 3.35, dy = u => y - 0.5 * u * (1 - u), pt = u => V(lerp(a[0], b[0], u), dy(u), lerp(a[1], b[1], u)), ry = Math.atan2(a[1] - b[1], b[0] - a[0]);
+  { // the bell-ringer's washing, strung between two columns of loggia III
+    const a = onR(colPhi(-3), RC + 0.19), b = onR(colPhi(-1), RC + 0.19), y = gb(2) + 3.35, dy = u => y - 0.5 * u * (1 - u), pt = u => V(lerp(a[0], b[0], u), dy(u), lerp(a[1], b[1], u)), ry = Math.atan2(a[1] - b[1], b[0] - a[0]);
     const line = k.mesh(tint(tubeGeo([0, 0.25, 0.5, 0.75, 1].map(pt), [0.014, 0.014], { seg: 5 }), '#E9DDB8'), mPaint, tilt); line.userData.prop = true;
     const shirt = [[-0.13, 0], [-0.32, -0.12], [-0.25, -0.26], [-0.18, -0.21], [-0.2, -0.62], [0.2, -0.62], [0.18, -0.21], [0.25, -0.26], [0.32, -0.12], [0.13, 0], [0, -0.05]], sock = [[-0.05, 0], [-0.05, -0.24], [0.1, -0.3], [0.13, -0.24], [0.05, -0.18], [0.05, 0]], shorts = [[-0.2, 0], [-0.25, -0.42], [-0.03, -0.44], [0, -0.2], [0.03, -0.44], [0.25, -0.42], [0.2, 0]];
     [[0.18, shirt, '#F6F1E6'], [0.33, sock, C.red], [0.4, sock, C.red], [0.64, shorts, '#4E7FB0'], [0.84, shirt, '#F2C14E']].forEach(([u, o, col], i) => {
@@ -1026,6 +1113,7 @@ export function build(scene) {
   k.dispose = () => { wind?.stop(); dispose(); };
 
   const W2 = (x, y) => P(x, y);
+  const cpS = i => { const [x, y] = START[i], yb = gb(i); return [W2(x - 0.08, yb + y), W2(x + 0.08, yb + y), W2(x + 0.2, yb + 0.18), W2(x - 0.2, yb + 0.18)]; };
   const cpAt = yb => [W2(-colPhi(0) * RC, yb + 1.4), W2(colPhi(0) * RC, yb + 1.4), W2(0.3, yb + 0.18), W2(-0.3, yb + 0.18)];
   const sec = (name, y) => ({ name, y: y * cL });
   return Object.assign(k, {
@@ -1039,14 +1127,15 @@ export function build(scene) {
     checkpoints: [
       { name: 'PIAZZA', y: 0, grips: [null, null, [0.35, 0], [-0.35, 0]] },
       { name: 'LOGGIA I', y: gb(0) * cL, grips: cpAt(gb(0)) },
-      { name: 'LOGGIA III', y: gb(2) * cL, grips: cpAt(gb(2)) },
-      { name: 'LOGGIA V', y: gb(4) * cL, grips: cpAt(gb(4)) },
+      { name: 'LOGGIA II', y: gb(1) * cL, grips: cpS(1) },
+      { name: 'LOGGIA IV', y: gb(3) * cL, grips: cpS(3) },
+      { name: 'LOGGIA VI', y: gb(5) * cL, grips: cpS(5) },
       { name: 'TERRACE', y: YT * cL, grips: [W2(-0.35, YT + 0.97), W2(0.35, YT + 0.97), W2(0.3, YT), W2(-0.3, YT)] },
     ],
     title: { grips: [W2(-colPhi(0) * RC, gb(0) + 2.6), W2(colPhi(0) * RC, gb(0) + 3.0), W2(colPhi(0) * RC, gb(0) + 1.0), null] },
     sections: [
-      sec('PIAZZA', 0), sec('THE DOOR', 2.6), sec('BLIND ARCADE', 7.6), sec('LOGGIA I', gb(0)), sec('RESTAURO', gb(1)), sec('CALCINACCI', gb(2)),
-      sec('PUNTELLI', gb(3)), sec('RAFFICHE', gb(4)), sec('LA GONDOLA', gb(5)), sec('BELFRY', YT), sec('LE CAMPANE', YB0 + 3),
+      sec('PIAZZA', 0), sec('THE DOOR', 2.6), sec('BLIND ARCADE', 7.6), sec('RESTAURO', gb(0)), sec('LA GRANDE STAMPA', gb(1)), sec('CALCINACCI', gb(2)),
+      sec('ARCHI MURATI', gb(3)), sec('PUNTELLI', gb(4)), sec('LA GONDOLA', gb(5)), sec('BELFRY', YT), sec('LE CAMPANE', YB0 + 3),
     ],
     finish, top: TOP * cL + 1, bounds: [-9, 13],
   });
