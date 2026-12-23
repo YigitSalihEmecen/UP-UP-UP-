@@ -894,8 +894,8 @@ export function build(scene) {
   });
   k.onEvent.grab = e => {
     const h = k.holds[e.id];
-    if (h.crumbly) { trickle(e.x, e.y, e.z, 5, 'dust'); play('crumble', { vol: 0.22, rate: 1.9 }); }
-    else if (h.snowy) trickle(e.x, e.y + 0.03, e.z, 4, 'snow');
+    if (h?.crumbly) { trickle(e.x, e.y, e.z, 5, 'dust'); play('crumble', { vol: 0.22, rate: 1.9 }); }
+    else if (h?.snowy) trickle(e.x, e.y + 0.03, e.z, 4, 'snow');
   };
   for (const type of ['slip', 'fail']) k.onEvent[type] = e => {
     const l = climber?.limbs[e.i];
