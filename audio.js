@@ -26,6 +26,7 @@ export function setVolume(k, v) {
 export async function initAudio() {
   if (ctx) return ctx.resume();
   ctx = new AudioContext();
+  ctx.resume().catch(() => {});
   const comp = ctx.createDynamicsCompressor();
   comp.threshold.value = -10;
   comp.ratio.value = 6;
@@ -38,45 +39,80 @@ export async function initAudio() {
   sfx.connect(master);
   amb.connect(master);
   mus.connect(master);
-  ctx.createMediaElementSource(song).connect(mus);
+  // tapped ahead of the volume sliders, so the bars dance even when the music is turned down
+  const src = ctx.createMediaElementSource(song);
+  eq = ctx.createAnalyser();
+  eq.fftSize = 1024; eq.smoothingTimeConstant = 0.78;
+  wave = new Uint8Array(eq.frequencyBinCount);
+  src.connect(eq);
+  src.connect(mus);
   master.connect(comp).connect(ctx.destination);
   await Promise.all(files.map(async ([name, i]) => {
     (buffers[name] ??= [])[i] = await ctx.decodeAudioData(await fetchOne(name, i));
   }));
 }
 
-// music: the theme (the first song) on the title; a climb opens on the next of the others, then every song takes its turn; streamed, never prefetched
-const SONGS = ['noir', 'orchestra', 'rush', 'cute', 'moonwalk', 'tram', 'woc'];
+// music: a shuffled bag of songs, dealt afresh every time the game opens; streamed, never prefetched
+const SONGS = {
+  noir: 'Noir', orchestra: 'Orchestra', rush: 'Rush', cute: 'Cute', moonwalk: 'Moonwalk', tram: 'Tram', woc: 'Woc',
+  freerun: 'Freerun', journey: 'Journey Starts', sweet: 'Just Something Sweet', mellow: 'Mellow', mayistim: 'Mayıştım',
+  river: 'Take a Sip From the River That Flows Between Dead and Alive',
+};
 const song = new Audio();
 song.preload = 'none';
 song.muted = silent;
-let track = -1, wanted = false;
-song.onended = () => cue((track + 1) % SONGS.length);
-function cue(i) {
-  track = i;
-  song.src = `./music/${SONGS[i]}.mp3`;
-  if (wanted) song.play().catch(() => {});
+let bag = [], track = null, scene = null, held = false, eq = null, wave = null;
+try { track = localStorage.getItem('song'); } catch {}
+function next() {
+  if (!bag.length) {
+    bag = Object.keys(SONGS);
+    for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; }
+    if (bag.at(-1) === track) bag.unshift(bag.pop());
+  }
+  track = bag.pop();
+  try { localStorage.setItem('song', track); } catch {}
+  song.src = `./music/${track}.mp3`;
+  wake();
 }
-// call from a tap or key press: browsers only let sound start from one
-export function playTheme({ loop = false } = {}) {
-  wanted = true;
-  song.loop = loop;
-  if (track !== 0) cue(0);
-  else if (song.paused) song.play().catch(() => {});
+song.onended = next;
+// browsers only let sound start from a click, tap or key: try right away, and again on every one until it plays
+function wake() {
+  if (!scene || document.hidden) return;
+  initAudio().catch(() => {});
+  if (song.paused && !held) song.play().catch(() => {});
 }
-let opener = 1;
-export function playClimb() {
-  wanted = true;
-  song.loop = false;
-  if (track > 0 && !song.paused) return;
-  cue(opener);
-  opener = opener % (SONGS.length - 1) + 1;
+function enter(s) {
+  if (scene === s) return wake();
+  scene = s;
+  next();
 }
-document.addEventListener('visibilitychange', () => { if (!wanted) return; document.hidden ? song.pause() : song.play().catch(() => {}); });
-// the title asks for the theme before anyone has touched the page: the first tap or key starts it
-const unlock = () => { if (!wanted || !song.paused || document.hidden) return; initAudio().catch(() => {}); song.play().catch(() => {}); };
-addEventListener('pointerdown', unlock);
-addEventListener('keydown', unlock);
+export const playTheme = () => enter('title');
+export const playClimb = () => enter('climb');
+document.addEventListener('visibilitychange', () => document.hidden ? song.pause() : wake());
+for (const e of ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown']) addEventListener(e, ev => {
+  if (ev.target.closest?.('#player')) return; // its own buttons start and stop the song themselves
+  if ((song.paused && !held) || ctx?.state !== 'running') wake();
+}, true);
+
+// what the now-playing box shows and does
+export const music = {
+  get title() { return SONGS[track] ?? ''; },
+  get playing() { return !song.paused; },
+  get progress() { return song.duration ? song.currentTime / song.duration : 0; },
+  toggle() { held = !song.paused; held ? song.pause() : wake(); },
+  skip() { held = false; next(); },
+  // loudness of n bands, low to high, 0..1
+  bands(n) {
+    if (!eq) return new Array(n).fill(0);
+    eq.getByteFrequencyData(wave);
+    return Array.from({ length: n }, (_, i) => {
+      const a = Math.floor(2 * 90 ** (i / n)), b = Math.max(a + 1, Math.floor(2 * 90 ** ((i + 1) / n)));
+      let m = 0;
+      for (let k = a; k < b; k++) m = Math.max(m, wave[k]);
+      return m / 255;
+    });
+  },
+};
 
 export const audioOut = () => ctx ? { ctx, master: amb } : null;
 

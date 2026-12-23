@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Climber, LIMBS } from './rig.js';
 import { createPost, FX_LAYER } from './post.js';
-import { initAudio, play, chime, prefetchAudio, audioFiles, getVolume, setVolume, playTheme, playClimb } from './audio.js';
+import { initAudio, play, chime, prefetchAudio, audioFiles, getVolume, setVolume, playTheme, playClimb, music } from './audio.js';
 import * as net from './net.js';
 import { bakeSurface } from './surface.js';
 
@@ -495,7 +495,7 @@ function setMode(m) {
   S.mode = m === 'lobby' ? 'title' : m;
   document.body.dataset.mode = m;
   if (m !== 'play') setPause(false);
-  if (m === 'title' || m === 'lobby') playTheme({ loop: true });
+  if (m === 'title' || m === 'lobby') playTheme();
 }
 
 // ---------- screen changes: a wipe covers the swap, the level builds and its shaders compile underneath ----------
@@ -540,19 +540,54 @@ function setPause(on) {
   if (on && S.dragging) release();
   play('click', { vol: 0.35, rate: on ? 0.9 : 1.2 });
 }
-document.querySelectorAll('[data-vol]').forEach(input => {
-  const key = input.dataset.vol, out = input.nextElementSibling;
-  const show = () => { out.textContent = input.value; input.style.setProperty('--p', input.value + '%'); };
-  input.value = Math.round(getVolume(key) * 100);
-  show();
-  input.oninput = () => { setVolume(key, input.value / 100); show(); };
-  input.onchange = () => play('click', { vol: 0.5 });
+const sliders = [...document.querySelectorAll('[data-vol]')];
+const showVolumes = () => sliders.forEach(s => {
+  s.value = s.nextElementSibling.textContent = Math.round(getVolume(s.dataset.vol) * 100);
+  s.style.setProperty('--p', s.value + '%');
+});
+showVolumes();
+sliders.forEach(s => {
+  s.oninput = () => { setVolume(s.dataset.vol, s.value / 100); showVolumes(); };
+  s.onchange = () => { s.blur(); play('click', { vol: 0.5 }); };
 });
 $('#pauseBtn').onclick = e => { e.currentTarget.blur(); setPause(true); };
 $('#resume').onclick = () => setPause(false);
 $('#restart').onclick = () => { setPause(false); start(); };
 $('#home').onclick = () => { setPause(false); leave(); };
 document.addEventListener('visibilitychange', () => { if (document.hidden && S.role === 'solo') setPause(true); });
+
+// ---------- now playing: song name, dancing bars (played part in colour), pause and skip ----------
+const waveEl = $('#wave'), pen = waveEl.getContext('2d'), songEl = $('#song'), BARS = 28;
+$('#songToggle').onclick = e => { e.currentTarget.blur(); music.toggle(); };
+$('#songSkip').onclick = e => { e.currentTarget.blur(); music.skip(); };
+let songShown = null, songOn = null;
+function drawPlayer() {
+  if (songShown !== music.title) {
+    songShown = music.title;
+    songEl.classList.remove('long');
+    songEl.innerHTML = `<span>${esc(songShown)}</span>`;
+    if (songEl.firstChild.offsetWidth > songEl.clientWidth && songEl.clientWidth) {
+      songEl.classList.add('long');
+      songEl.innerHTML = `<span><span>${esc(songShown)}</span><span>${esc(songShown)}</span></span>`;
+    }
+  }
+  if (songOn !== music.playing) {
+    songOn = music.playing;
+    $('#songToggle').title = songOn ? 'Pause music' : 'Play music';
+    $('#songToggle').setAttribute('aria-label', $('#songToggle').title);
+    $('#player').classList.toggle('off', !songOn);
+  }
+  const r = Math.min(devicePixelRatio, 2), w = Math.round(waveEl.clientWidth * r), h = Math.round(waveEl.clientHeight * r);
+  if (!w) return;
+  if (waveEl.width !== w || waveEl.height !== h) { waveEl.width = w; waveEl.height = h; }
+  pen.clearRect(0, 0, w, h);
+  const step = w / BARS, done = music.progress * BARS;
+  music.bands(BARS).forEach((v, i) => {
+    const bh = Math.max(3 * r, v ** 1.5 * h);
+    pen.fillStyle = i < done ? '#FF4D6D' : '#121212';
+    pen.fillRect(Math.round(i * step), Math.round((h - bh) / 2), Math.ceil(step * 0.6), Math.round(bh));
+  });
+}
 
 // ---------- title / level select ----------
 const levelsEl = $('#levels');
@@ -931,7 +966,7 @@ function tick() {
   });
 
   if (playing) { updateHud(); updateTags(); stickShow(); }
-  if (!document.hidden) post.render(scene, camera);
+  if (!document.hidden) { drawPlayer(); post.render(scene, camera); }
 }
 
 // ---------- boot: everything loads behind the loading card, then it lifts away ----------

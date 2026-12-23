@@ -86,7 +86,7 @@
   #stats div { padding: 8px 14px; border: 4px solid var(--ink); margin-right: -4px; background: var(--paper); font: 700 13px var(--mono); }
   #stats div:first-child { background: var(--ink); color: var(--paper); font: 16px var(--head); }
   #stats span { font: 18px var(--head); margin-left: 6px; }
-  #meterWrap { position: absolute; right: 30px; top: 124px; bottom: 90px; width: 14px; }
+  #meterWrap { position: absolute; right: 30px; top: 124px; bottom: 146px; width: 14px; }
   #meter { position: absolute; inset: 0; border: 4px solid var(--ink); background: var(--paper); }
   .tick { position: absolute; right: 18px; transform: translateY(50%); font: 11px var(--head); white-space: nowrap; background: var(--paper); border: 2px solid var(--ink); padding: 2px 6px; }
   .tick::after { content: ""; position: absolute; right: -22px; top: 50%; width: 20px; border-top: 3px solid var(--ink); }
@@ -184,6 +184,26 @@
   #pauseNote { margin-top: 16px; font: 700 11px var(--mono); opacity: .7; }
   body:not([data-net]) #pauseNote, body[data-role="client"] #restart { display: none; }
 
+  /* ---------- now playing ---------- */
+  #player { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; align-items: stretch; width: 300px; box-shadow: 5px 5px 0 var(--ink); }
+  #player button { width: 48px; flex: none; border: 0; border-right: 4px solid var(--ink); background: var(--yellow); color: var(--ink); font: 15px var(--head); cursor: pointer; }
+  #songToggle::before, #pauseBtn::before { content: ""; display: block; width: 14px; height: 16px; margin: auto; background: linear-gradient(90deg, currentColor 5px, transparent 5px 9px, currentColor 9px); }
+  #player.off #songToggle::before { background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+  #player button:last-child { border: 0; border-left: 4px solid var(--ink); background: var(--paper); width: 38px; }
+  #player button:hover { background: var(--pink); color: #fff; }
+  #player > div { flex: 1; min-width: 0; padding: 6px 9px 7px; }
+  #song { overflow: hidden; white-space: nowrap; font: 12px/1.3 var(--head); text-transform: uppercase; }
+  #song span { display: inline-block; }
+  #song.long span { padding-right: 36px; animation: ticker 14s linear infinite; }
+  #player.off #song span { animation-play-state: paused; }
+  @keyframes ticker { to { transform: translateX(-50%); } }
+  #wave { position: static; display: block; width: 100%; height: 26px; margin-top: 4px; cursor: inherit; }
+  #player .vol { grid-template-columns: auto 1fr 26px; gap: 7px; margin: 6px 0 0; font-size: 10px; }
+  #player .vol input { width: 100%; min-width: 0; margin: 0; height: 12px; border-width: 2px; }
+  #player .vol input::-webkit-slider-thumb { width: 12px; height: 18px; border-width: 2px; }
+  #player .vol input::-moz-range-thumb { width: 8px; height: 14px; border-width: 2px; }
+  body.ready #player { animation: rise .45s .7s cubic-bezier(.2, 1.3, .4, 1) both; }
+
   /* ---------- joystick ---------- */
   #stick { display: none; position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); width: 132px; height: 132px; margin-left: -66px; border-radius: 50%; border: 4px solid var(--ink); background: var(--paper); box-shadow: 5px 5px 0 var(--ink); pointer-events: auto; touch-action: none; transition: opacity .15s; }
   #stick::before { content: ""; position: absolute; inset: 16px; border-radius: 50%; border: 3px dashed #1212122e; }
@@ -220,6 +240,15 @@
     .sticker.big { font-size: 28px; padding: 10px 18px; }
     #win h2 { font-size: 56px; }
     #win .panel { padding: 24px 22px; }
+  }
+  /* no room for a full box on a phone: just the button and its bars, under the stats while climbing */
+  @media (orientation: portrait), (max-height: 520px) {
+    #player { width: 116px; right: auto; left: 10px; bottom: auto; top: calc(48px + env(safe-area-inset-top)); border-width: 3px; box-shadow: 3px 3px 0 var(--ink); }
+    body[data-mode="title"] #player { left: auto; right: 10px; top: calc(10px + env(safe-area-inset-top)); }
+    #player button { width: 34px; font-size: 11px; border-right-width: 3px; }
+    #player button:last-child, #song, #player .vol { display: none; }
+    #player > div { padding: 4px 6px; }
+    #wave { height: 22px; margin: 0; }
   }
   /* upright phones: left limbs left of the stick, right limbs right of it */
   @media (orientation: portrait) {
@@ -261,7 +290,7 @@
 </section>
 
 <section id="hud">
-  <button id="pauseBtn" class="btn small" title="Pause (Esc)">❚❚</button>
+  <button id="pauseBtn" class="btn small" title="Pause (Esc)" aria-label="Pause"></button>
   <div id="stats"><div>UP!UP!UP!</div><div>TIME<span id="time">0:00.0</span></div><div>FALLS<span id="falls">0</span></div><div class="solo">AUTO<span id="auto">ON</span></div><div class="mp">TURN<span id="turn">-</span></div></div>
   <div id="pad"></div>
   <div id="stick"><i id="knob"></i></div>
@@ -290,6 +319,11 @@
     <p id="pauseNote">PLAYING WITH FRIENDS · THE CLIMB KEEPS GOING WHILE YOU'RE HERE</p>
   </div>
 </section>
+<aside id="player" class="panel" aria-label="Now playing">
+  <button id="songToggle" title="Pause music" aria-label="Pause music"></button>
+  <div><div id="song"></div><canvas id="wave"></canvas><label class="vol">VOL<input type="range" min="0" max="100" data-vol="music" aria-label="Music volume"><output></output></label></div>
+  <button id="songSkip" title="Next song" aria-label="Next song">»</button>
+</aside>
 <script type="module" src="./main.js"></script>
 </body>
 </html>
