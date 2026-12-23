@@ -763,7 +763,7 @@ async function connect(room) {
       name: myName() || undefined,
       onMsg: m => {
         if (m.t === 's') return onSnap(m);
-        if (m.t === 'ev') return level && react(m.e);
+        if (m.t === 'ev') return synced && react(m.e);
         if (m.t === 'welcome') S.me = m.id;
         if (m.t === 'lobby') {
           Object.assign(S, { players: m.players, owner: m.owner, names: m.names ?? {} });
@@ -784,7 +784,9 @@ async function connect(room) {
     $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + (err.code === 'room_full' ? 'THE ROOM IS FULL' : err.code === 'room_not_found' ? 'THE ROOM HAS CLOSED' : err.message);
   }
 }
+let synced = false; // a client in the host's level; until it has loaded, the host's news is about holds it doesn't have
 function clientStart(key) {
+  synced = false;
   initAudio().catch(() => {});
   playClimb();
   pickLevel(key, false);
@@ -794,6 +796,7 @@ function clientStart(key) {
     snaps.length = 0;
     S.won = false;
     setMode('play');
+    synced = true;
   });
 }
 
@@ -801,9 +804,11 @@ function clientStart(key) {
 function sendSnap(now) {
   if (now - lastSent < 50 || !link?.size) return;
   lastSent = now;
-  link.broadcast({ t: 's', at: now, lt: +level.time.toFixed(3), r: rig.snapshot(), g: [S.turn, S.cp, S.falls, S.grabs, +S.time.toFixed(2), S.won ? 1 : 0] });
+  link.broadcast({ t: 's', at: now, lt: +level.time.toFixed(3), r: rig.snapshot(), g: [S.turn, S.cp, S.falls, S.grabs, +S.time.toFixed(2), S.won ? 1 : 0], x: level.holds.filter(h => !h.alive).map(h => h.id) });
 }
 function onSnap(m) {
+  if (!synced) return;
+  if (!snaps.length) for (const id of m.x) { const h = level.holds[id]; h.alive = false; h.timer = -1; if (h.mesh) h.mesh.visible = false; } // broken before we came
   const now = performance.now();
   const off = m.at - now;
   clockOff = clockOff === null || off > clockOff ? off : clockOff + (off - clockOff) * 0.02;
