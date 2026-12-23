@@ -85,10 +85,10 @@ function shapeZ(x, y) {
   if (y > 3 && y < 10.2) z -= 0.5 * Math.exp(-(((x - CRACK_X) / 0.19) ** 2)) * sm(3, 3.6, y) * sm(10.2, 9.6, y);
   return z - 0.45 * sm(13.6, TOPY, y) ** 2 - caveAt(x, y);
 }
-export function F(x, y, k = y < 0.2 ? -1 : bedAt(x, y)) {
+export function F(x, y, k = y < 0.2 ? -1 : bedAt(x, y), y0 = bedY(x, k), y1 = bedY(x, k + 1)) {
   const z0 = shapeZ(x, y);
   if (k < 0) return z0 + 0.1 * vn(x * 1.2, y * 1.2) - 0.2 * sm(-0.6, 0.2, y);
-  const { joints, blocks } = BEDS[k], j = blockAt(k, x), b = blocks[j], xa = joints[j], xb = joints[j + 1], y0 = bedY(x, k), f = clamp((y - y0) / (bedY(x, k + 1) - y0), 0, 1), e = Math.min(x - xa, xb - x);
+  const { joints, blocks } = BEDS[k], j = blockAt(k, x), b = blocks[j], xa = joints[j], xb = joints[j + 1], f = clamp((y - y0) / (y1 - y0), 0, 1), e = Math.min(x - xa, xb - x);
   const d = b.d + clamp(b.tx * (x - (xa + xb) / 2), -0.16, 0.16) + b.ty * (f - 0.5) - 0.12 * (1 - sm(0, 0.35, f)) - 0.09 * Math.exp(-e / 0.045) - 0.035 * sm(0.93, 1, f) + 0.045 * vn(x * 2.6 + k, y * 2.6);
   const calm = 1 - Math.max(0.93 * inSlab(x, y), 0.75 * sm(0.8, 0.5, Math.abs(x - LADDER_X)), 0.7 * stairWay(x, y), 0.6 * sm(13.4, TOPY, y));
   return z0 + d * calm + 0.07 * (1 - calm);
@@ -109,18 +109,24 @@ const rockTex = () => canvasTex(512, 512, (g, W, H) => { // calm blotches, beddi
   for (let i = 0; i < 9; i++) { const x = r() * W, y = r() * H, col = ['#D9A441', '#E2B95A', '#C9D0B0'][i % 3]; for (let j = 0; j < 6; j++) blob(x + (r() - 0.5) * 34, y + (r() - 0.5) * 26, 3 + r() * 9, 3 + r() * 7, col); }
 });
 // the front half of the shaft, unrolled: x = phi, y = height. Granite and brick under failing limewash, daymark bands, rust below every iron
-const EYES = [[0.18, 17.9], [-0.1, 19.7], [0.08, 21.9], [-0.22, 23.9], [0.12, 24.8], [-0.05, 26.1], [0.22, 28.0], [-0.12, 28.0], [0.05, 30.2], [-0.2, 31.6], [0.16, 32.4], [-0.02, 34.3], [0.3, 35.0], [-0.12, 36.4], [0.1, 37.3]];
-const WINDOWS = [[0.32, 18.8, false], [-0.44, 22.6, true], [0.36, 29.8, false], [-0.3, 35.2, true], [0.52, 36.9, false]], WW = 0.62, WH = 1.05;
+// The climb up it: easy irons and windows, then three blank stretches with a few holds each (tested, so a hold moved by 5 cm may close one): the arch to the first course, the
+// kettle window to the second, the third course to the corbels.
+const COURSES = [21.19, 27.43, 33.39], DAY = [[24.6, 26.85], [30.95, 33.2]];
+const WINDOWS = [[0.56, 22.35, false], [-0.44, 23.3, true], [0.38, 29.2, false], [-0.34, 31.1, true]], WW = 0.62, WH = 1.05;
+const EYES = [[0.05, 22.65], [-0.04, 22.65], [0.04, 28.89], [-0.04, 28.89], [0.0, 30.2], [0.06, 31.6], [-0.12, 32.6]];
+// x, y, how, width: a loose one, or the key one, with the painter's yellow rag tied to it
+const IRONS = [[-0.06, 19.28, 'key'], [0.1, 20.02, 'loose'], [-1.05, 25.34], [1.2, 25.7], [0.2, 34.85], [1.2, 35.1], [-0.85, 35.55, 'key', 0.21]];
+const CHAIR = [0.1, 25.5];
 const shaftTex = () => canvasTex(1024, 2560, (g, W, H) => {
   const r = rng(77), S = H / (TY1 - TY0), X = phi => (phi / Math.PI + 0.5) * W, Y = y => H - (y - TY0) * S, mx = y => W / (Math.PI * TR(y));
   const smooth = pts => { g.beginPath(); const n = pts.length; g.moveTo((pts[0][0] + pts[n - 1][0]) / 2, (pts[0][1] + pts[n - 1][1]) / 2); for (let i = 0; i < n; i++) { const a = pts[i], b = pts[(i + 1) % n]; g.quadraticCurveTo(a[0], a[1], (a[0] + b[0]) / 2, (a[1] + b[1]) / 2); } g.closePath(); };
   const blob = (x, y, rx, ry, n = 12, j = 0.5) => Array.from({ length: n }, (_, i) => { const a = i / n * 6.283, q = 1 - j / 2 + r() * j; return [x + Math.cos(a) * rx * q, y + Math.sin(a) * ry * q]; });
   const LIME = ['#EFE9DB', '#E4DDCF', '#F7F3E8'], REDS = ['#B8432F', '#A53A2A', '#C75540'];
   g.fillStyle = LIME[0]; g.fillRect(0, 0, W, H);
-  for (const [a, b] of [[23.2, 25.6], [31.2, 33.6]]) { // brushed edges, not ruled ones
+  for (const [a, b] of DAY) { // brushed edges, not ruled ones
     g.fillStyle = REDS[0]; g.beginPath(); g.moveTo(0, Y(a)); for (let x = 0; x <= W; x += 14) g.lineTo(x, Y(a) + (r() - 0.5) * 6); for (let x = W; x >= 0; x -= 14) g.lineTo(x, Y(b) + (r() - 0.5) * 6); g.fill();
   }
-  const red = y => (y > 23.2 && y < 25.6) || (y > 31.2 && y < 33.6);
+  const red = y => DAY.some(([a, b]) => y > a && y < b);
   for (let i = 0; i < 130; i++) { const y = TY0 + r() * (TY1 - TY0), rx = 30 + r() * 80, ry = 14 + r() * 34, c = red(y) ? REDS : LIME; if (red(y) !== red(y + ry / S) || red(y) !== red(y - ry / S)) continue; g.globalAlpha = 0.55; g.fillStyle = c[1 + Math.floor(r() * 2)]; smooth(blob(r() * W, Y(y), rx, ry)); g.fill(); }
   // the joints of the granite ghosting through
   g.lineWidth = 2.5; g.lineCap = 'round';
@@ -130,6 +136,13 @@ const shaftTex = () => canvasTex(1024, 2560, (g, W, H) => {
     for (let x = (j % 2) * 60 + r() * 20; x < W; x += 120 + r() * 14) if (r() < 0.6) { g.globalAlpha = 0.25 + r() * 0.35; g.beginPath(); g.moveTo(x, Y(y) - 3); g.lineTo(x + (r() - 0.5) * 3, Y(y + 0.62) + 3 + r() * 20); g.stroke(); }
   }
   g.globalAlpha = 1;
+  // the painter has got this far: a faded compass rose above the door, a wet red coat round the hanging chair
+  { const cx = X(0), cy = Y(19.72), Rr = 1.02 * S, px = mx(19.72) / S, pt = (a, q) => [cx + Math.sin(a) * q * px, cy - Math.cos(a) * q], tri = (a, L, w, side, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(...pt(a, L)); g.lineTo(...pt(a + side * 0.393, w)); g.lineTo(cx, cy); g.fill(); };
+    g.globalAlpha = 0.62; g.strokeStyle = '#7FA0AE'; for (const [q, w] of [[0.86, 7], [0.76, 3]]) { g.lineWidth = w; g.beginPath(); g.ellipse(cx, cy, Rr * q * px, Rr * q, 0, 0, 6.3); g.stroke(); }
+    for (const [o, L, w, A, B] of [[Math.PI / 4, 0.72, 0.3, '#9DB8C2', '#CFD9D8'], [0, 1.12, 0.32, '#5F8798', '#A9C2CA']]) for (let i = 0; i < 4; i++) { tri(o + i * Math.PI / 2, Rr * L, Rr * w, 1, A); tri(o + i * Math.PI / 2, Rr * L, Rr * w, -1, B); }
+    g.globalAlpha = 0.5; g.fillStyle = LIME[0]; for (let i = 0; i < 16; i++) { smooth(blob(cx + (r() - 0.5) * 2 * Rr * px, cy + (r() - 0.5) * 2 * Rr, 8 + r() * 26, 5 + r() * 14)); g.fill(); }
+    g.globalAlpha = 0.9; g.fillStyle = '#CB4A34'; const [wx, wy] = [X(CHAIR[0] / 2.75), Y(25.9)]; smooth(blob(wx, wy, 120, 88, 16, 0.3)); g.fill(); for (let i = 0; i < 9; i++) { g.lineWidth = 9; g.strokeStyle = '#CB4A34'; const q = wx - 95 + i * 23; g.beginPath(); g.moveTo(q, wy + 30); g.lineTo(q, wy + 62 + r() * 50); g.stroke(); }
+    g.globalAlpha = 1; }
   // where the coat has let go: brick, a broken lip lit from above, crumbs of paint left standing
   const peel = (phi, y, w, h, lean = 0) => {
     const cx = X(phi), cy = Y(y), n = 16, pts = Array.from({ length: n }, (_, i) => { const a = i / n * 6.283, q = 0.68 + r() * 0.55, s = Math.sin(a); return [cx + Math.cos(a) * w / 2 * mx(y) * q + lean * s * 40, cy + s * h / 2 * S * q * (s > 0 ? 1.15 : 0.9)]; });
@@ -141,17 +154,19 @@ const shaftTex = () => canvasTex(1024, 2560, (g, W, H) => {
     g.strokeStyle = '#4A3A34'; g.lineWidth = 3; smooth(pts); g.stroke();
     for (let i = 0; i < 4; i++) { const a = r() * 6.283; g.fillStyle = '#A4553F'; smooth(blob(cx + Math.cos(a) * w * 0.68 * mx(y), cy + Math.sin(a) * h * 0.62 * S, 5 + r() * 9, 4 + r() * 6, 7)); g.fill(); g.lineWidth = 2; g.stroke(); }
   };
-  [[-0.62, 16.4, 0.9, 0.8], [0.66, 17.0, 1.1, 1.5, 0.3], [-0.42, 19.4, 0.6, 1.1], [0.12, 20.3, 0.55, 0.5], [0.52, 22.4, 1.2, 1.3, -0.3], [0.32, 24.4, 0.5, 0.6], [-0.75, 25.4, 1.1, 1.2], [-0.42, 28.9, 1.0, 1.7, 0.4], [0.72, 27.8, 0.8, 0.7], [0.0, 31.0, 0.5, 0.55], [-0.6, 32.3, 0.8, 0.8], [0.55, 33.9, 0.9, 1.0], [-0.02, 35.6, 0.5, 0.9], [-0.7, 36.6, 0.9, 0.8], [0.95, 20.8, 1.2, 1.6], [1.05, 31.2, 1.1, 1.5], [-1.1, 30.6, 1.0, 1.4], [-1.05, 21.6, 1.2, 1.5]].forEach(a => peel(...a));
+  [[-0.62, 16.4, 0.9, 0.8], [0.66, 17.0, 1.1, 1.5, 0.3], [-0.56, 19.3, 0.7, 1.2], [0.58, 20.2, 0.7, 0.8], [0.12, 23.3, 0.5, 0.7], [0.72, 25.2, 1.0, 1.4, -0.3], [-0.78, 25.6, 1.0, 1.3], [-0.42, 28.7, 1.0, 1.3, 0.4], [0.78, 28.0, 0.8, 0.8], [0.02, 30.9, 0.4, 0.5], [-0.72, 32.3, 0.8, 0.8], [0.6, 34.3, 0.9, 1.1], [-0.52, 35.0, 0.7, 1.1], [0.36, 36.6, 0.5, 0.6], [-0.7, 36.8, 0.8, 0.7], [0.95, 20.8, 1.2, 1.6], [1.05, 31.2, 1.1, 1.5], [-1.1, 30.6, 1.0, 1.4], [-1.05, 21.6, 1.2, 1.5]].forEach(a => peel(...a));
   // rust: tapering tears with a bead at the end, two tones
   const tear = (x, y, len, w) => { for (const [q, c, a] of [[1.7, '#C98A55', 0.45], [1, '#A5562E', 0.85]]) { const x1 = x + (r() - 0.5) * 8, L = len * (q > 1 ? 0.8 : 1), ww = w * q; g.globalAlpha = a; g.fillStyle = c; g.beginPath(); g.moveTo(x - ww, y); g.quadraticCurveTo(x - ww * 0.5, y + L * 0.5, x1 - ww * 0.35, y + L * 0.86); g.quadraticCurveTo(x1 - ww * 0.55, y + L, x1, y + L); g.quadraticCurveTo(x1 + ww * 0.55, y + L, x1 + ww * 0.35, y + L * 0.86); g.quadraticCurveTo(x + ww * 0.4, y + L * 0.45, x + ww, y); g.fill(); } g.globalAlpha = 1; };
   for (const [phi, y] of EYES) { tear(X(phi), Y(y) + 4, 60 + r() * 90, 5); if (r() < 0.6) tear(X(phi) + 7, Y(y) + 6, 30 + r() * 40, 3); }
   for (const [phi, yc] of WINDOWS) for (const s of [-1, -0.3, 0.55, 1]) tear(X(phi) + s * 0.44 * mx(yc), Y(yc - WH / 2 - 0.1), 50 + r() * 120, 3 + r() * 4);
-  for (let y = 30.6; y < 37.4; y += 0.38) for (const s of [-1, 1]) tear(X(0.2 + s * 0.075), Y(y), 18 + r() * 34, 3);
+  for (const [x, y, , w = 0.38] of IRONS) for (const s of [-1, 1]) tear(X(Math.asin(x / TR(y))) + s * w / 2 * mx(y), Y(y), 60 + r() * 90, 4);
+  // the ladder went in the great storm: sockets, their rust, and nothing to hold
+  for (let y = 30.6; y < 37.4; y += 0.38) for (const s of [-1, 1]) { const x = X(0.2 + s * 0.075); tear(x, Y(y), (y > 33.5 ? 40 : 18) + r() * 44, 3); if (y > 33.5) { g.fillStyle = '#5A3323'; g.beginPath(); g.ellipse(x, Y(y), 5, 5, 0, 0, 6.3); g.fill(); } }
   for (let i = 0; i < 26; i++) tear(r() * W, Y(37.3), 40 + r() * 130, 3 + r() * 4);
   // green where water sits: the foot, and under each string course
   const drip = (y, h, col, a) => { g.globalAlpha = a; g.fillStyle = col; g.beginPath(); g.moveTo(0, Y(y)); for (let x = 0; x <= W; x += 26) g.quadraticCurveTo(x + 6, Y(y) + (h > 0 ? -1 : 1) * Math.abs(h) * S * (0.25 + r() * 0.75), x + 26, Y(y) + (h > 0 ? -1 : 1) * Math.abs(h) * S * (0.1 + r() * 0.3)); g.lineTo(W, Y(y)); g.fill(); g.globalAlpha = 1; };
   drip(TY0, 1.1, '#8FA27A', 0.55); drip(TY0, 0.55, '#6E8A62', 0.6);
-  for (const y of [21, 27, 33]) { drip(y - 0.15, -0.55, '#A9A892', 0.4); drip(y + 0.1, 0.22, '#8FA27A', 0.5); }
+  for (const y of COURSES) { drip(y - 0.15, -0.55, '#A9A892', 0.4); drip(y + 0.1, 0.22, '#8FA27A', 0.5); }
   // hairline cracks
   g.strokeStyle = '#5E5048'; for (let i = 0; i < 9; i++) { let x = r() * W, y = r() * H; g.lineWidth = 2; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 7; j++) { x += (r() - 0.5) * 34; y += 12 + r() * 26; g.lineTo(x, y); } g.stroke(); }
   g.globalAlpha = 1;
@@ -363,6 +378,7 @@ export function build(scene) {
   // =========================================================
   const mPaint = paintMat(), mBoth = paintMat({ side: THREE.DoubleSide });
   const stat = {}; // painted static geometry, merged per region at the end
+  const memo = (f, norm) => { const m = new Map(); return (...a) => { const q = norm(...a), key = q.join(); return m.get(key) ?? m.set(key, f(...q)).get(key); }; }; // place() copies, so equal stones are cut once
   const add = (zone, ...g) => (stat[zone] ??= []).push(...g);
   const rod = (pts, r, col, o = {}) => weather(tubeGeo(pts.map(p => (p.isVector3 ? p : V(...p))), Array.isArray(r) || typeof r === 'function' ? r : [r, r], { seg: 6, ...o }), col, { blotch: 0.12, size: 0.3 });
   const line = (a, b, r, col, o) => rod([a, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], b], r, col, { rings: 2, ...o });
@@ -387,7 +403,7 @@ export function build(scene) {
   };
   {
     const base = []; for (let x = -22; x < -10; x += 0.5) base.push(x); for (let i = 0; i <= 200; i++) base.push(-10 + i * 0.1); for (let x = 10.5; x <= 22; x += 0.5) base.push(x);
-    const NU = base.length - 1, low = [-6, -3, -1.7, -1.2, -0.8, -0.4, -0.1, 0.2], FR = [0, 0.07, 0.3, 0.55, 0.8, 0.94, 1];
+    const NU = base.length - 1, low = [-6, -3, -1.7, -1.2, -0.8, -0.4, -0.1, 0.2], FR = [0, 0.07, 0.4, 0.8, 0.94, 1];
     // columns slide so that a pair of them straddles every joint: crisp cracks from a coarse grid
     const warped = BEDS.map(({ joints }) => {
       const xs = base.slice(), kn = [[0, base[0]]];
@@ -401,12 +417,13 @@ export function build(scene) {
       for (let q = 0; q + 1 < kn.length; q++) { const [i0, x0] = kn[q], [i1, x1] = kn[q + 1]; for (let i = i0; i <= i1; i++) xs[i] = x0 + (x1 - x0) * (base[i] - base[i0]) / (base[i1] - base[i0]); }
       return xs;
     });
+    const foot = warped.map((xs, q) => xs.map(x => bedY(x, q))), foot2 = warped.map((xs, q) => xs.map(x => bedY(x, q + 1)));
     const c = new THREE.Color(), rows = [...low.map(y => [-1, y]), ...BEDS.flatMap((_, k) => FR.map(f => [k, f]))];
     const put = (o, x, y, z) => { o[0] = x; o[1] = y; o[2] = z; o[3] = c.r; o[4] = c.g; o[5] = c.b; };
     k.mesh(gridGeo(NU, rows.length - 1, (i, j, o) => {
       const [bed, f] = rows[j];
       if (bed < 0) { const x = base[i]; c.copy(TONES[0]); tide(c, x, f); c.multiplyScalar(1 - 0.75 * sm(0, 1.6, caveAt(x, f))); return put(o, x, f, F(x, f, -1)); }
-      const x = warped[bed][i], y0 = bedY(x, bed), y1 = bedY(x, bed + 1), y = y0 + (y1 - y0) * f, b = BEDS[bed].blocks[blockAt(bed, x)];
+      const x = warped[bed][i], y0 = foot[bed][i], y1 = foot2[bed][i], y = y0 + (y1 - y0) * f, b = BEDS[bed].blocks[blockAt(bed, x)];
       c.copy(TONES[Math.floor(clamp(vn(x * 0.13 + 7, y * 0.2) * 1.6 + 2 + b.tone * 1.3, 0, 4.99))]).multiplyScalar(0.8 + 0.3 * ((b.tone * 7) % 1));
       c.multiplyScalar(1 - 0.8 * Math.exp(-(((x - CRACK_X) / 0.2) ** 2)) * sm(3, 3.6, y) * sm(10.2, 9.6, y));
       tide(c, x, y);
@@ -415,7 +432,7 @@ export function build(scene) {
       if (y > 0.4 && y < 14) for (const s of [-0.28, 0.28]) c.lerp(rustC, 0.6 * sm(0.11, 0.04, Math.abs(x - LADDER_X - s)) * sm(-0.2, 0.4, vn(x * 2, y * 0.8)));
       c.lerp(soilC, sm(13.55, 13.75, y + 0.12 * vn(x * 2, 1)) * 0.85); c.lerp(mossC, sm(14.2, 14.3, y));
       c.multiplyScalar(1 - 0.75 * sm(0, 1.6, caveAt(x, y)));
-      put(o, x, y, F(x, y - (f === 1 ? 1e-4 : 0), bed));
+      put(o, x, y, F(x, y - (f === 1 ? 1e-4 : 0), bed, y0, y1));
     }), mRock);
   }
   // the plateau, tucked under the cliff's top row and falling away at the sides
@@ -476,7 +493,7 @@ export function build(scene) {
     [13.8, 2.6, 2.4, 2.6], [-18.5, -3, 3.2, 3.6], [18.4, -5.5, 3, 3.1], [5.2, 12.5, 0.8, 0.35], [-26, -20, 5, 6], [25, -22, 5.6, 7]];
   const stoneAt = (seed, x, y, z, sx, sy, sz, ry, base = '#8A97A6') => { // a sea boulder: dry pale crown, tar belt, weed skirt
     const c = new THREE.Color(), b = new THREE.Color(base);
-    return paint(place(rock(seed, { detail: Math.max(sx, sy) > 4 ? 4 : Math.max(sx, sy) < 0.6 ? 2 : 3, lump: 0.5, flat: 9, angle: 0.5 }), x, y, z, { sx, sy, sz, ry }), (px, py, pz, nx, ny) => { c.copy(b).multiplyScalar(ny > 0.5 ? 1.15 : 0.95); return tide(c, px + pz, py + 0.9).multiplyScalar(ny < -0.3 ? 0.7 : 1); });
+    return paint(place(rock(seed, { detail: Math.max(sx, sy) > 4 && z > 0 ? 4 : Math.max(sx, sy) < 0.6 ? 2 : 3, lump: 0.5, flat: 9, angle: 0.5 }), x, y, z, { sx, sy, sz, ry }), (px, py, pz, nx, ny) => { c.copy(b).multiplyScalar(ny > 0.5 ? 1.15 : 0.95); return tide(c, px + pz, py + 0.9).multiplyScalar(ny < -0.3 ? 0.7 : 1); });
   };
   BOULDERS.forEach(([x, z, r, h], i) => {
     add('surf', stoneAt(i + 2, x, SEA + h * 0.25, z, r * 2.1, h * 1.9 + 0.6, r * 1.9, rand() * 6));
@@ -711,7 +728,7 @@ export function build(scene) {
     const front = new THREE.PlaneGeometry(x1 - x0, h + 0.3); uvScale(front, 2, 1.2); front.translate(xm, TOPY + h / 2 - 0.25, z1);
     const gab = new THREE.ShapeGeometry(new THREE.Shape([V2(-half, -h - 0.1), V2(half, -h - 0.1), V2(half, 0), V2(0, rise), V2(-half, 0)])); uvScale(gab, 0.4, 0.42); gab.rotateY(Math.PI / 2); gab.translate(x1, eave, zm);
     k.mesh(mergeGeos([front, gab.toNonIndexed()].map(g => (g.index ? g.toNonIndexed() : g))), mRub);
-    const P = [], stone = (w, hh, d, x, y, z, seed = 1, o) => P.push(place(weather(block(w, hh, d, { bevel: 0.03, wear: 0.018, seed, cell: 0.3 }), WALLC[seed % 4], { seed, size: 0.4 }), x, y, z, o));
+    const P = [], cut = memo((w, hh, d, seed) => weather(block(w, hh, d, { bevel: 0.03, wear: 0.018, seed, cell: 0.3 }), WALLC[seed], { seed, size: 0.4 }), (w, hh, d, seed) => [w, hh, d, seed % 4]), stone = (w, hh, d, x, y, z, seed = 1, o) => P.push(place(cut(w, hh, d, seed), x, y, z, o));
     for (let i = 0; i < 8; i++) for (const cx of [x0, x1]) { const L = i % 2 ? 0.5 : 0.3, D2 = i % 2 ? 0.3 : 0.5, s = cx === x0 ? 1 : -1; stone(L, 0.33, D2, cx + s * (L / 2 - 0.05), TOPY + 0.12 + i * 0.335, z1 - D2 / 2 + 0.05, i + 3); }
     // roof: courses of slates with a few slipped, ridge tiles, a lean chimney
     const slates = [], rl = half / Math.cos(pitch) + 0.3, NR = 9, NS = 13;
@@ -748,7 +765,7 @@ export function build(scene) {
     };
     win(-8.0, false); win(-6.55, true);
     // water butt, creels, a buoy and a coil on the wall
-    const bx = x1 - 0.32, staves = Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return place(weather(rough(block(0.155, 0.9, 0.05, { bevel: 0.012, wear: 0.004, cell: 0.15 }), { amount: 0 }), i % 3 ? '#8A6A4C' : '#9C7A58', { size: 0.4, seed: i }), Math.sin(a) * 0.29, 0.45, Math.cos(a) * 0.29, { ry: a }); });
+    const bx = x1 - 0.32, stave = ['#9C7A58', '#8A6A4C'].map((q, i) => weather(block(0.155, 0.9, 0.05, { bevel: 0.012 }), q, { size: 0.4, seed: i })), staves = Array.from({ length: 12 }, (_, i) => { const a = i * Math.PI / 6; return place(stave[i % 3 ? 1 : 0], Math.sin(a) * 0.29, 0.45, Math.cos(a) * 0.29, { ry: a }); });
     P.push(place(join([...staves, ...[0.14, 0.76].map(y => place(weather(turned([[0.325, -0.035], [0.33, -0.03], [0.33, 0.03], [0.325, 0.035]], 18), IRON), 0, y, 0)), place(paint(new THREE.CircleGeometry(0.28, 16), () => '#3F6A78'), 0, 0.82, 0, { rx: -Math.PI / 2 })]), bx, TOPY, z1 + 0.42));
     P.push(place(weather(turned([[0, -0.2], [0.09, -0.17], [0.15, -0.06], [0.15, 0.06], [0.09, 0.17], [0.03, 0.2], [0.03, 0.27], [0, 0.27]], 14), '#E8683C', { size: 0.2 }), x0 + 0.62, TOPY + 1.75, z1 + 0.16, { rz: 0.1 }), rod([[x0 + 0.62, TOPY + 2.0, z1 + 0.15], [x0 + 0.62, TOPY + 2.15, z1 + 0.08], [x0 + 0.62, TOPY + 2.25, z1]], 0.012, '#D2BA86'));
     add('top', ...P);
@@ -811,7 +828,7 @@ export function build(scene) {
   const harc = (p1, p2, y, r, mat = 'stone', o) => { const n = Math.max(1, Math.ceil(Math.abs(p2 - p1) * r / 0.42)); return HL(Array.from({ length: n + 1 }, (_, i) => { const p = p1 + (p2 - p1) * i / n; return [r * Math.sin(p), y, r * Math.cos(p)]; }), mat, o); };
   const SOLR = (y1, y2, rf) => { for (let x = -3.5; x < 3.5; x += 0.5) for (let y = y1; y < y2 - 1e-6; y += 0.5) { const r = rf(y), xm = Math.min(Math.abs(x), Math.abs(x + 0.5)); if (x < 0 && x + 0.5 > 0) k.solidBox(x, x + 0.5, y, Math.min(y2, y + 0.5), r); else if (xm < r) k.solidBox(x, x + 0.5, y, Math.min(y2, y + 0.5), Math.sqrt(r * r - xm * xm)); } };
   const GRAN = '#B9B2A4', GRANC = ['#BDB6A8', '#AEAAA4', '#C4B9A4', '#A9A8A8'];
-  const slab = (w, h, d, seed = 1, col = GRANC[seed % 4]) => weather(block(w, h, d, { bevel: 0.03, wear: 0.012, seed, cell: 0.3 }), col, { seed, size: 0.4, top: 1.15 });
+  const slab = memo((w, h, d, seed, col) => weather(block(w, h, d, { bevel: 0.03, wear: 0.012, seed, cell: 0.3 }), col, { seed, size: 0.4, top: 1.15 }), (w, h, d, seed = 1, col = GRANC[seed % 4]) => [w, h, d, seed % 4, col]);
 
   // the shaft: one skin with real openings; its limewash, brick and rust are painted for exactly this wall
   const OPEN = [[0, 0.5 / R0, TY0, TY0 + 2.36], ...WINDOWS.map(([phi, yc]) => [phi, WW / 2 / TR(yc), yc - WH / 2, yc + WH / 2])];
@@ -836,8 +853,7 @@ export function build(scene) {
     add('tower', place(slab(2 * r * Math.sin(Math.PI / n) + 0.02, y1 - y0, 0.4, i), (r - 0.2) * Math.sin(p), (y0 + y1) / 2, (r - 0.2) * Math.cos(p), { ry: p }));
   }
   add('tower', place(paint(new THREE.CircleGeometry(3.1, 40), () => '#A9A498'), 0, TY0 - 0.004, 0, { rx: -Math.PI / 2 }));
-  const COURSES = [21, 27, 33];
-  for (const yc of COURSES) { const r = TR(yc); lathe('tower', [[r - 0.05, yc - 0.17], [r + 0.035, yc - 0.17], [r + 0.045, yc - 0.12], [r + 0.11, yc - 0.09], [r + 0.15, yc - 0.03], [r + 0.16, yc + 0.06], [r + 0.14, yc + 0.1], [r - 0.05, yc + 0.13]], GRAN, 72, { growth: '#8C9A5A', amount: 0.15 }); }
+  for (const yc of COURSES) { const r = TR(yc); lathe('tower', [[r - 0.05, yc - 0.17], [r + 0.01, yc - 0.17], [r + 0.11, yc - 0.09], [r + 0.15, yc - 0.03], [r + 0.16, yc + 0.06], [r + 0.14, yc + 0.1], [r - 0.05, yc + 0.13]], GRAN, 72, { growth: '#8C9A5A', amount: 0.15 }); }
   // the inside of an opening: a box seen from within
   const reveal = (w, h, d, col) => { const g = new THREE.BoxGeometry(w, h, d).toNonIndexed(), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i += 3) for (const A of [p, n]) { const t = [A.getX(i), A.getY(i), A.getZ(i)]; A.setXYZ(i, A.getX(i + 2), A.getY(i + 2), A.getZ(i + 2)); A.setXYZ(i + 2, ...t); } for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); return paint(g, (x, y, z) => new THREE.Color(col).multiplyScalar(0.45 + 0.55 * (z / d + 0.5))).translate(0, 0, -d / 2); };
   const arch = (w, side, y0, rise, y1, d) => { const pts = [[-w / 2 - side, y0], [-w / 2, y0]]; for (let i = 0; i <= 10; i++) { const t = i / 10 * 2 - 1; pts.push([t * w / 2, y0 + rise * Math.sqrt(1 - t * t * 0.98)]); } pts.push([w / 2, y0], [w / 2 + side, y0], [w / 2 + side, y1], [-w / 2 - side, y1]); return plate(pts, d, { bevel: 0.02 }); };
@@ -845,8 +861,8 @@ export function build(scene) {
   const TEAL = '#3F7F86', strap = L => weather(plate([[0, -0.035], [L * 0.75, -0.022], [L * 0.82, -0.05], [L * 0.9, -0.045], [L, 0], [L * 0.9, 0.045], [L * 0.82, 0.05], [L * 0.75, 0.022], [0, 0.035]], 0.03, { bevel: 0.008 }), IRON);
   {
     const r = R0, y = TY0, P = [place(reveal(1.02, 2.38, 0.3, '#8D8474'), 0, 1.18, 0)];
-    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) { const w = i % 2 ? 0.22 : 0.32; P.push(place(slab(w, 0.465, 0.27, i + (sx > 0 ? 5 : 0)), sx * (0.5 + w / 2), 0.235 + i * 0.47, 0.005)); }
-    P.push(place(weather(arch(1.0, 0.27, 2.06, 0.26, 2.7, 0.3), '#A39B8C', { size: 0.4 }), 0, 0, 0.01), place(slab(0.24, 0.42, 0.36, 2, '#8F8A82'), 0, 2.48, 0.02), place(slab(1.3, 0.1, 0.42, 3, '#B4AEA4'), 0, -0.02, 0.12));
+    for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) { const w = i % 2 ? 0.22 : 0.32; P.push(place(slab(w, 0.465, 0.27, i + (sx > 0 ? 5 : 0), i % 2 ? '#918A7F' : '#8A867F'), sx * (0.5 + w / 2), 0.235 + i * 0.47, 0.005)); }
+    P.push(place(weather(arch(1.0, 0.27, 2.06, 0.26, 2.7, 0.3), '#8B8376', { size: 0.4 }), 0, 0, 0.01), place(slab(0.24, 0.42, 0.36, 2, '#8F8A82'), 0, 2.48, 0.02), place(slab(1.3, 0.1, 0.42, 3, '#B4AEA4'), 0, -0.02, 0.12));
     for (let i = 0; i < 5; i++) P.push(place(weather(block(0.205, 2.36, 0.06, { bevel: 0.018, wear: 0.008, seed: i, cell: 0.4 }), i % 2 ? TEAL : '#478A8E', { size: 0.35, seed: i, blotch: 0.09 }), -0.41 + i * 0.205, 1.18, -0.16));
     for (const yy of [0.42, 1.85]) P.push(place(strap(0.86), -0.49, yy, -0.115));
     P.push(place(weather(new THREE.TorusGeometry(0.07, 0.015, 7, 16), '#C79A48'), 0.32, 1.05, -0.09), place(weather(turned([[0.04, 0], [0.045, 0.02], [0.02, 0.05], [0, 0.055]], 10), '#C79A48'), 0.32, 1.12, -0.13, { rx: Math.PI / 2 }));
@@ -890,7 +906,7 @@ export function build(scene) {
       harc(phi - dp - 0.08, phi + dp + 0.08, yc + h / 2 + 0.16, r + 0.16);
       for (const s of [-1, 1]) vline(phi + s * (dp + 0.06 / r), yc - h / 2 + 0.1, yc + h / 2 - 0.05, 0.12);
       for (const s of [-1, 1]) {
-        const banging = s > 0 && yc < 23 && lit, g = banging ? shutter : new THREE.Group(), [hx, hz] = onT(phi + s * (dp + 0.17 / r), yc, 0.13);
+        const banging = s > 0 && yc < 25 && lit, g = banging ? shutter : new THREE.Group(), [hx, hz] = onT(phi + s * (dp + 0.17 / r), yc, 0.13);
         g.position.set(hx, yc, hz); g.rotation.y = phi + s * (0.12 + 0.1 * ((i * 7 + s) % 3) / 3); root.add(g); k.mesh(leaves[s], mPaint, g);
         if (banging) { prop(g); g.userData.base = phi; }
       }
@@ -900,32 +916,30 @@ export function build(scene) {
   const keeper = new THREE.Group(), steam = [], flame = new THREE.Group();
   {
     const dark = new THREE.MeshBasicMaterial({ color: '#7A3A1E' }), flat = (pts, par, z = 0, m = dark) => { const q = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(([a, b]) => V2(a, b)))), m); q.position.z = z; par.add(prop(fx(q))); return q; };
-    const G = lifeAt[22.6]; keeper.position.set(0, -0.52, 0.01); G.add(keeper);
+    const G = lifeAt[23.3]; keeper.position.set(0, -0.52, 0.01); G.add(keeper);
     flat([[-0.24, 0], [-0.25, 0.3], [-0.2, 0.44], [-0.08, 0.5], [-0.1, 0.55], [-0.15, 0.56], [-0.13, 0.62], [-0.16, 0.65], [-0.12, 0.68], [-0.13, 0.74], [-0.17, 0.745], [-0.12, 0.775], [-0.1, 0.84], [0, 0.87], [0.09, 0.84], [0.11, 0.75], [0.1, 0.62], [0.06, 0.52], [0.18, 0.46], [0.24, 0.32], [0.25, 0]], keeper);
     const kit = new THREE.Group(); kit.position.set(0.15, -0.43, 0.13); G.add(kit);
     k.mesh(join([weather(turned([[0, -0.07], [0.07, -0.07], [0.085, -0.03], [0.07, 0.04], [0.03, 0.06], [0.03, 0.07], [0.012, 0.08], [0.014, 0.1], [0, 0.105]], 14), '#C2703C'), rod([[-0.07, -0.01, 0], [-0.1, 0.0, 0], [-0.12, 0.05, 0], [-0.145, 0.06, 0]], [0.018, 0.008], '#C2703C'), rod([[-0.05, 0.05, 0], [-0.03, 0.13, 0], [0.03, 0.13, 0], [0.05, 0.05, 0]], 0.008, IRON)]), mPaint, kit);
     for (let i = 0; i < 4; i++) { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: '#FFF1DC', transparent: true, opacity: 0, depthWrite: false })); kit.add(fx(m)); steam.push(m); }
-    const G2 = lifeAt[35.2]; flame.position.set(-0.1, -0.3, 0.14); G2.add(flame);
+    const G2 = lifeAt[31.1]; flame.position.set(-0.1, -0.3, 0.14); G2.add(flame);
     prop(k.mesh(join([place(weather(turned([[0.07, 0], [0.075, 0.015], [0.025, 0.03], [0.025, 0.05]], 10), '#C79A48'), 0, -0.2, 0), place(weather(turned([[0.02, 0], [0.02, 0.13], [0, 0.135]], 8), '#F4EBD6'), 0, -0.15, 0)]), mPaint, G2)).position.copy(flame.position);
     flat([[0, -0.03], [0.018, 0], [0.012, 0.03], [0, 0.07], [-0.012, 0.03], [-0.018, 0]], flame, 0, new THREE.MeshBasicMaterial({ color: '#FFF6D0' }));
     [[0.22, 0.02], [0.2, 0.2], [0.25, 0.32]].forEach(([x, y], i) => { const b = place(weather(block(0.05 + 0.02 * i, 0.2 - 0.02 * i, 0.12, { bevel: 0.008 }), ['#9C4A3E', '#4A6E8A', '#7E7A3E'][i]), x - 0.03 + i * 0.012, -0.44 - 0.01 * i, 0.1); prop(k.mesh(b, mPaint, G2)).position.x = i * 0.04 - 0.02; });
   }
   // string courses all the way round
-  COURSES.forEach((yc, i) => harc(-1.05, 1.05, yc + 0.11, TR(yc) + 0.13, 'stone', i === 1 ? { cp: 2 } : undefined));
-  // the lightning conductor, snapped between the red band and the second course
-  const COPPER = '#5FA892', dangling = new THREE.Group();
+  COURSES.forEach((yc, i) => harc(-1.05, 1.05, yc + 0.11, TR(yc) + 0.13, 'stone', { cp: i + 2 }));
+  // the lightning conductor: two lengths of it left
+  const COPPER = '#5FA892';
   {
     const phi = -0.16, clip = weather(join([place(block(0.13, 0.07, 0.03, { bevel: 0.01 }), 0, 0, 0.015), place(block(0.05, 0.08, 0.1, { bevel: 0.015 }), 0, 0, 0.05)]), '#4B5550'), clips = [];
-    for (const [ya, yb] of [[TY0 + 3.3, 25.0], [27.4, 38.6]]) {
+    for (const [ya, yb] of [[21.35, 22.75], [27.6, 33.2]]) {
       const n = Math.round((yb - ya) / 0.55), pts = Array.from({ length: n + 1 }, (_, i) => { const y = ya + (yb - ya) * i / n, [x, z] = onT(phi + 0.0035 * Math.sin(i * 2.3), y, 0.07); return [x, y, z]; });
-      if (yb < 26) pts.push([pts.at(-1)[0] + 0.03, yb + 0.12, pts.at(-1)[2] + 0.07], [pts.at(-1)[0] + 0.12, yb + 0.17, pts.at(-1)[2] + 0.13]);
+      pts.push([pts.at(-1)[0] + 0.03, yb + 0.12, pts.at(-1)[2] + 0.07], [pts.at(-1)[0] + 0.12, yb + 0.17, pts.at(-1)[2] + 0.13]);
       add('iron', rod(pts, 0.026, COPPER, { rings: n * 2 }));
       for (let y = ya + 0.3; y < yb; y += 1.1) { const [x, z] = onT(phi, y, 0); clips.push({ x, y, z, ry: phi, rz: (rand() - 0.5) * 0.15 }); }
       vline(phi, ya, yb, 0.09, 'metal');
     }
     scatter(k, clip, clips);
-    const [x, z] = onT(phi, 27.4, 0.07); dangling.position.set(x, 27.4, z); root.add(prop(dangling));
-    k.mesh(rod([[0, 0, 0], [0.03, -0.35, 0.05], [0.14, -0.8, 0.07], [0.12, -1.15, 0.1], [0.2, -1.32, 0.14]], [0.026, 0.018], COPPER), mPaint, dangling);
   }
   // old iron eyebolts left from a cable that once ran up the tower
   {
@@ -933,18 +947,34 @@ export function build(scene) {
     scatter(k, eye, EYES.map(([phi, y]) => { const [x, z] = onT(phi, y, 0); return { x, y, z, ry: phi, rz: (rand() - 0.5) * 0.5 }; }));
     for (const [phi, y] of EYES) { const [x, z] = onT(phi, y, 0.1); k.hold(x - 0.06, y + 0.05, x + 0.06, y + 0.05, z, 'metal'); }
   }
-  // maintenance rungs up the last of the shaft
+  // maintenance rungs: what is left of them
+  const rags = []; let rag;
   {
     const phi = 0.2, rungG = weather(tubeGeo([V(-0.19, 0.03, -0.17), V(-0.19, 0.01, -0.05), V(-0.17, 0, 0), V(0, -0.012, 0.004), V(0.17, 0, 0), V(0.19, 0.01, -0.05), V(0.19, 0.03, -0.17)], [0.021, 0.021], { seg: 7, rings: 24 }), '#9A5632', { size: 0.12, blotch: 0.2 }), fixed = [];
     const foot = weather(turned([[0.05, 0], [0.05, 0.015], [0.025, 0.03]], 9), '#6E3D26'), feet = [];
-    for (let y = 30.6; y < 37.4; y += 0.38) {
-      if (y > 33.2 && y < 34.1) { if (y < 33.5) for (const s of [-1, 1]) { const [x, z] = onT(phi + s * 0.075, y, 0); add('iron', onWall(rod([[0, 0, -0.02], [0, 0, 0.06], [-s * 0.02, -0.02, 0.09]], [0.021, 0.012], '#9A5632'), phi + s * 0.075, y)); } continue; }
-      const [x, z] = onT(phi, y, 0.14), isLoose = Math.abs(y - 31.74) < 0.1 || Math.abs(y - 35.54) < 0.1, w = 0.38;
-      const h = k.hold(x - w / 2 * Math.cos(phi), y, x + w / 2 * Math.cos(phi), y, z, 'metal', isLoose ? { kind: 'loose' } : undefined);
-      if (isLoose) { const m = k.mesh(rungG, mPaint); m.rotation.set(0, phi, 0.13, 'YXZ'); m.position.set(x, y, z); k.looseMesh(h, m); loose.push(h); } else fixed.push({ x, y, z, ry: phi });
-      for (const s of [-1, 1]) { const p = phi + s * 0.075, [fx0, fz] = onT(p, y + 0.02, 0); feet.push({ x: fx0, y: y + 0.02, z: fz, ry: p }); }
-    }
+    const rung = (phi, y, how, W = 0.38) => {
+      const [x, z] = onT(phi, y, 0.14), w = W * Math.cos(phi) / 2, loosened = how === 'loose', h = k.hold(x - w, y, x + w, y, z, 'metal', loosened ? { kind: 'loose', back: 6 } : undefined);
+      if (loosened) { const m = k.mesh(rungG, mPaint); m.rotation.set(0, phi, 0.13, 'YXZ'); m.position.set(x, y, z); k.looseMesh(h, m); loose.push(h); } else (how ? keys : fixed).push({ x, y, z, ry: phi, sx: W / 0.38 });
+      for (const s of [-1, 1]) { const p = phi + s * 0.075 * W / 0.38, [fx0, fz] = onT(p, y + 0.02, 0); feet.push({ x: fx0, y: y + 0.02, z: fz, ry: p }); }
+    };
+    const keys = [];
+    for (let y = 30.6; y < 33.1; y += 0.38) rung(phi, y, Math.abs(y - 31.74) < 0.1 && 'loose');
+    for (const [x, y, how, w] of IRONS) rung(Math.asin(x / (TR(y) + 0.14)), y, how, w);
+    const bright = rungG.clone(); paint(bright, () => '#D8C49A'); scatter(k, bright, keys);
+    rag = weather(join([rod([[0, 0.03, 0.02], [0.03, -0.01, 0.035], [0, -0.04, 0.02], [-0.02, 0, -0.02], [0, 0.03, 0.02]], 0.02, '#F2B632'), plate([[-0.03, 0], [0.03, 0], [0.07, -0.2], [0.03, -0.17], [0.01, -0.24], [-0.05, -0.19]], 0.012, { bevel: 0.003 })]), '#F2B632', { size: 0.1 });
+    for (const q of keys) { const m = new THREE.Group(); m.position.set(q.x + 0.12 * q.sx * Math.cos(q.ry), q.y, q.z); m.rotation.y = q.ry; root.add(prop(m)); k.mesh(rag, mPaint, m); rags.push(m); }
     scatter(k, rungG, fixed); scatter(k, foot.rotateX(Math.PI / 2), feet);
+  }
+  // the painter's chair, left hanging from the second course; the wind keeps it moving
+  {
+    const [cx, cy] = CHAIR, py = COURSES[1] + 0.2, r = TR(cy) + 0.24, len = py - cy, LINE = '#D8C08C', wob = (t, i) => 0.25 * Math.sin(t * 2 * Math.PI / 3.2);
+    add('iron', rod([[cx, py - 0.02, TR(py) - 0.1], [cx, py + 0.02, TR(py) + 0.2], [cx, py + 0.03, r], [cx, py - 0.06, r + 0.03]], [0.032, 0.024], IRON));
+    const mv = k.mover(cx, py, wob);
+    k.mesh(join([place(weather(block(0.56, 0.05, 0.2, { bevel: 0.015, wear: 0.006 }), '#E0B878', { size: 0.2 }), 0, -len - 0.025, r), rod([[0, 0, r], [0, -len + 0.75, r]], 0.011, LINE, { seg: 5 }), ...[-1, 1].map(q => rod([[0, -len + 0.75, r], [q * 0.24, -len, r], [q * 0.24, -len - 0.07, r]], 0.011, LINE, { seg: 5 })),
+      place(weather(turned([[0, -0.2], [0.085, -0.2], [0.095, 0], [0.08, 0], [0.075, -0.03], [0, -0.03]], 16), '#C9CDD0', { size: 0.1 }), 0.13, -len - 0.2, r), place(paint(new THREE.CircleGeometry(0.075, 14), () => '#CB4A34'), 0.13, -len - 0.225, r, { rx: -Math.PI / 2 }), rod([[0.04, -len - 0.2, r], [0.13, -len - 0.05, r], [0.22, -len - 0.2, r]], 0.007, IRON, { seg: 4 }),
+      place(weather(block(0.1, 0.1, 0.03, { bevel: 0.01 }), '#CB4A34'), -0.15, -len - 0.2, r + 0.02), rod([[-0.15, -len - 0.05, r + 0.02], [-0.15, -len - 0.16, r + 0.02]], 0.012, '#8A5A3C', { seg: 5 })]), mPaint, mv.group);
+    k.hold(cx - 0.26, cy, cx + 0.26, cy, r + 0.04, 'wood', { mover: mv });
+    const m = new THREE.Group(); m.position.set(0.21, -len + 0.06, r); mv.group.add(prop(m)); k.mesh(rag, mPaint, m); rags.push(m);
   }
   // brackets carrying the gallery: three swelling courses, each with a nose to hook a finger over
   const CORB = 24;
@@ -963,7 +993,7 @@ export function build(scene) {
     lists.forEach((l, i) => scatter(k, g[i], l));
     const r = TR(37.5); lathe('tower', [[r - 0.03, 37.2], [r + 0.04, 37.24], [r + 0.05, 37.32], [r + 0.02, 37.38], [r + 0.02, 37.44], [r + 0.07, 37.48], [r + 0.08, 37.54], [r - 0.03, 37.58]], GRAN);
   }
-  lathe('crown', [[2.2, TY1 - 0.06], [3.12, TY1 - 0.06], [3.16, TY1 - 0.02], [3.2, TY1 + 0.06], [3.29, TY1 + 0.1], [3.31, TY1 + 0.16], [3.31, YG - 0.03], [3.29, YG], [0, YG]], '#BDB5A5', 96, { growth: '#8C9A5A', amount: 0.12 });
+  lathe('crown', [[2.2, TY1 - 0.06], [3.12, TY1 - 0.06], [3.16, TY1 - 0.02], [3.2, TY1 + 0.06], [3.29, TY1 + 0.1], [3.31, TY1 + 0.16], [3.31, YG - 0.03], [3.29, YG], [0, YG]], '#8C877E', 96, { growth: '#8C9A5A', amount: 0.12 });
   harc(-0.95, 0.95, YG, 3.3, 'stone');
   {
     const RAIL = '#3E5058', bal = weather(turned([[0.045, 0], [0.045, 0.03], [0.02, 0.06], [0.016, 0.2], [0.032, 0.26], [0.016, 0.32], [0.016, 0.47], [0.036, 0.53], [0.036, 0.58], [0.016, 0.64], [0.016, 0.82], [0.03, 0.88], [0.016, 0.94], [0.016, 1.08]], 8), RAIL, { size: 0.2 });
@@ -972,7 +1002,7 @@ export function build(scene) {
     scatter(k, bal, lists[0]); scatter(k, std, lists[1]);
     for (const [y, t] of [[YG + 0.55, 0.026], [YG + 1.1, 0.034]]) add('crown', place(weather(new THREE.TorusGeometry(3.12, t, 7, 96), RAIL), 0, y, 0, { rx: Math.PI / 2 }));
   }
-  harc(-0.9, 0.9, YG + 0.57, 3.16, 'metal'); harc(-0.9, 0.9, YG + 1.12, 3.16, 'metal', { cp: 3 });
+  harc(-0.9, 0.9, YG + 0.57, 3.16, 'metal'); harc(-0.9, 0.9, YG + 1.12, 3.16, 'metal', { cp: 5 });
   harc(-0.85, 0.85, YG, 2.75, 'stone');
   // ---------- the lantern: riveted wall, helical glazing, the lens ----------
   const REDC = '#B0432F', DARKIRON = '#3A464D';
@@ -1315,12 +1345,12 @@ export function build(scene) {
     cottageLight.intensity = 13 + 2.5 * Math.sin(t * 6.1) * Math.sin(t * 2.3);
     gate.rotation.y = -1.25 + 0.12 * Math.sin(t * 0.7) + 0.2 * g;
     vane.rotation.y = 2.4 + 0.25 * Math.sin(t * 0.5) + 0.4 * g * Math.sin(t * 3);
-    dangling.rotation.z = 0.15 * Math.sin(t * 1.4) + 0.3 * g * Math.sin(t * 3.3);
+    rags.forEach((m, i) => { m.rotation.z = 0.25 + 0.2 * Math.sin(t * 3.1 + i) + 0.5 * g * Math.sin(t * 9 + i); });
     // the shutter that will not stay shut
     const sh = 0.2 + 1.4 * (0.5 + 0.5 * Math.sin(t * 1.15 + 0.9 * Math.sin(t * 0.41))) ** (1.5 - g);
     shutter.rotation.y = shutter.userData.base + sh;
     const shv = sh - prevShut;
-    if (prevShutV < 0 && shv >= 0 && sh < 0.4 && audioOut()) play('wood', { vol: 0.25 * clamp(1 - Math.abs((rig?.pos.y ?? 22) - 22.6) / 14, 0.1, 1), rate: 0.8 });
+    if (prevShutV < 0 && shv >= 0 && sh < 0.4 && audioOut()) play('wood', { vol: 0.25 * clamp(1 - Math.abs((rig?.pos.y ?? 23) - 23.3) / 14, 0.1, 1), rate: 0.8 });
     prevShut = sh; prevShutV = shv;
     // far light and buoy
     farLight.material.opacity = Math.pow(Math.max(0, Math.sin(t * 2 * Math.PI / 5)), 30) * 0.8;
@@ -1402,8 +1432,8 @@ export function build(scene) {
   // LEVEL
   // =========================================================
   const cpGrips = [[null, null, [0.35, 0], [-0.35, 0]],
-    [[-(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.6], [(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.6], [0.3, 14.8], [-0.3, 14.8]],
-    [[EYES[7][0] * TR(28), 28.05], [EYES[6][0] * TR(28), 28.05], [0.3, 27.11], [-0.3, 27.11]],
+    [[-(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.2], [(R0 + 0.15) * Math.sin(0.62 / R0), TY0 + 1.2], [0.3, 14.8], [-0.3, 14.8]],
+    ...[[0, 0.12, 22.7, 21.3], [0, 0.11, 28.94, 27.54], [0.2, 0.1, 34.85, 33.5]].map(([c, x, h, f]) => [[c - x, h], [c + x, h], [c + 0.2, f], [c - 0.2, f]]),
     [[-0.35, YG + 1.12], [0.35, YG + 1.12], [0.3, YG], [-0.3, YG]]];
   const ledge0 = ledges.filter(h => h.ay < 2.4 && Math.abs(h.ax) < 2.5).sort((p, q) => Math.abs(p.ax) - Math.abs(q.ax));
   k.ledge(-6.2, 4.6, 0, 6.2, 'stone', { cp: 0 });
@@ -1416,14 +1446,16 @@ export function build(scene) {
     checkpoints: [
       { name: 'THE SHELF', y: 0, grips: cpGrips[0] },
       { name: 'CLIFF TOP', y: 14.8, grips: cpGrips[1] },
-      { name: 'THE RED BAND', y: 27.1, grips: cpGrips[2] },
-      { name: 'THE GALLERY', y: YG, grips: cpGrips[3] },
+      { name: 'STORM WINDOWS', y: 21.3, grips: cpGrips[2] },
+      { name: 'THE RED BAND', y: 27.54, grips: cpGrips[3] },
+      { name: 'TORN RUNGS', y: 33.5, grips: cpGrips[4] },
+      { name: 'THE GALLERY', y: YG, grips: cpGrips[5] },
     ],
     title: { grips: ledge0.length ? [[ledge0[0].ax, ledge0[0].ay], [ledge0[0].bx, ledge0[0].by], [0.35, 0], null] : cpGrips[0] },
     sections: [
       { name: 'THE SHELF', y: 0 }, { name: 'SPLASH ZONE', y: 1.8 }, { name: 'THE CUT STAIR', y: 5.2 }, { name: 'THE CHAIN', y: 9.4 },
-      { name: 'CLIFF TOP', y: 14.5 }, { name: 'THE DOOR', y: 15.4 }, { name: 'STORM WINDOWS', y: 20 }, { name: 'THE RED BAND', y: 27.1 },
-      { name: 'IRON RUNGS', y: 31.2 }, { name: 'THE GALLERY', y: 37.6 }, { name: 'THE LANTERN', y: YL0 }, { name: 'THE CUPOLA', y: YL1 },
+      { name: 'CLIFF TOP', y: 14.5 }, { name: 'THE DOOR', y: 15.4 }, { name: 'THE ROSE', y: 18 }, { name: 'STORM WINDOWS', y: 21.3 }, { name: "THE PAINTER'S CHAIR", y: 24.2 }, { name: 'THE RED BAND', y: 27.54 },
+      { name: 'TORN RUNGS', y: 33.5 }, { name: 'THE GALLERY', y: 37.6 }, { name: 'THE LANTERN', y: YL0 }, { name: 'THE CUPOLA', y: YL1 },
     ],
     finish, top: 46.5, bounds: [-9, 9],
   });
