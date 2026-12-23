@@ -16,11 +16,15 @@ const INERTIA = 0.09;
 const ARM = { a: 0.345, b: 0.345, max: 0.68, pull: 0.24, push: 0.5, k: 95, cap: 17, lock: 28, dangle: [0.12, -0.55], off: [0, -0.015, 0.045] };
 const LEG = { a: 0.45, b: 0.45, max: 0.88, pull: 0.5, push: 0.74, k: 150, cap: 16, up: 0.32, dangle: [0.1, -0.8], off: [0, 0.06, 0.07] };
 const ROOT = [[-0.19, 0.24], [0.19, 0.24], [0.11, -0.27], [-0.11, -0.27]];
-const SNAP = 0.3;
-const BODY_GAP = 0.3;
+const SNAP = 0.24;
+const BODY_GAP = 0.3;        // how far the body likes to stay off the wall
+const CHEST = 0.24, HIPS = 0.27; // shoulder and hip lines, measured from the waist
+const TORSO = 0.16, HEAD = 0.17; // room each needs in front of whatever is behind it
 
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const cross = (ax, ay, bx, by) => ax * by - ay * bx;
+
+const _sf = new Float32Array(80); // scenery depth under each point of the body
 
 export class Climber {
   constructor(scene) {
@@ -28,8 +32,10 @@ export class Climber {
     this.vel = new THREE.Vector2();
     this.ang = 0;
     this.angVel = 0;
-    this.z = 0.4;
-    this.lean = 0;
+    // the spine leans and bends to fit the scenery: depth at the shoulders, waist and hips
+    this.zs = this.zm = this.zh = 0.4;
+    this.push = new THREE.Vector2();
+    this.turn = 0;
     this.events = {};
     this.limbs = LIMBS.map((def, i) => ({
       ...def, i, p: def.arm ? ARM : LEG, root: ROOT[i],
@@ -42,11 +48,15 @@ export class Climber {
   on(name, fn) { this.events[name] = fn; }
   emit(name, ...a) { this.events[name]?.(...a); }
 
+  get z() { return (this.zs + this.zh) / 2; }
+  get chestPitch() { return Math.asin(THREE.MathUtils.clamp((this.zs - this.zm) / CHEST, -0.85, 0.85)); }
+  get hipPitch() { return Math.asin(THREE.MathUtils.clamp((this.zm - this.zh) / HIPS, -0.85, 0.85)); }
   rootOf(l, out = new THREE.Vector2()) {
-    const c = Math.cos(this.ang), s = Math.sin(this.ang);
-    return out.set(this.pos.x + l.root[0] * c - l.root[1] * s, this.pos.y + l.root[0] * s + l.root[1] * c);
+    const c = Math.cos(this.ang), s = Math.sin(this.ang), k = l.arm ? (this.zs - this.zm) / CHEST : (this.zm - this.zh) / HIPS;
+    const y = l.root[1] * Math.sqrt(1 - Math.min(0.72, k * k));
+    return out.set(this.pos.x + l.root[0] * c - y * s, this.pos.y + l.root[0] * s + y * c);
   }
-  rootZ(l) { return this.z + (l.arm ? 0.02 : 0); }
+  rootZ(l) { return l.arm ? this.zs + 0.02 : this.zh; }
   gripTarget(l) { const o = l.p.off; return [l.grip.x + o[0], l.grip.y + o[1], l.grip.z + o[2]]; }
   // 2D reach left once the depth difference is paid for
   reach2D(l, z) { const dz = z - this.rootZ(l); return Math.sqrt(Math.max((l.p.max * 0.4) ** 2, l.p.max ** 2 - dz * dz)); }
@@ -70,7 +80,9 @@ export class Climber {
       }
     });
     this.pos.set(ax.reduce((a, b) => a + b, 0) / ax.length, ay.reduce((a, b) => a + b, 0) / ay.length);
-    this.z = this.surfaceZ(level);
+    const gz = this.limbs.filter(l => l.grip).map(l => l.grip.z);
+    this.zs = this.zm = this.zh = (gz.length ? Math.max(...gz) : 0) + BODY_GAP;
+    for (let i = 0; i < 30; i++) this.fitBody(level, 0.05);
     const r = new THREE.Vector2();
     for (const l of this.limbs) {
       this.rootOf(l, r);
@@ -82,20 +94,73 @@ export class Climber {
     }
   }
 
-  // torso depth: clear of what's behind it, but never so far out that a grip can't be reached
-  surfaceZ(level) {
-    const { x, y } = this.pos;
-    const wall = Math.max(level.depthAt(x, y + 0.2, 0.2), level.depthAt(x, y - 0.22, 0.2)) + BODY_GAP;
-    let lo = Math.max(wall, 0.32), hi = 1e9, n = 0, s = 0;
-    for (const l of this.limbs) if (l.grip) {
-      const gz = l.grip.z + l.p.off[2], m = 0.7 * l.p.max;
-      n++; s += gz;
-      lo = Math.max(lo, gz - m); hi = Math.min(hi, gz + m);
+  // the scenery behind a point of the body; anything well in front of the body is foreground it passes behind
+  behind(level, x, y, z) {
+    const f = level.wallAt(x, y);
+    return f <= z + 0.45 || level.solidAt(x, y, z) ? f : level.depthAt(x, y, 0.05);
+  }
+  // Bend the spine round what's behind it: hips, waist and chest each keep clear of the scenery at their own height,
+  // and follow the holds of their own limbs in and out.
+  fitBody(level, dt) {
+    const c = Math.cos(this.ang), s = Math.sin(this.ang), { x, y } = this.pos;
+    const hard = [-1e9, -1e9, -1e9, -1e9], sum = [0, 0, 0, 0], n = [0, 0, 0, 0], ref = [this.zh, this.zm, this.zs, this.zs];
+    const kc = Math.cos(this.chestPitch), kh = Math.cos(this.hipPitch);
+    let k = 0;
+    for (let v = -0.36; v < 0.63; v += 0.075) {
+      const part = v < -0.13 ? 0 : v < 0.1 ? 1 : v < 0.38 ? 2 : 3, w = part === 3 ? 0.06 : 0.08, vy = v * (v < 0 ? kh : kc);
+      for (let i = -2; i <= 2; i++) {
+        const f = this.behind(level, x + i * w * c - vy * s, y + i * w * s + vy * c, ref[part]);
+        hard[part] = Math.max(hard[part], f + (part === 3 ? HEAD : TORSO));
+        _sf[k++] = f;
+        if (f > ref[part] - 0.9) { sum[part] += f; n[part]++; }
+      }
     }
-    // lean out under a lip, or toward a hold the dragged limb is reaching for, if the grips allow it
-    for (const want of [level.depthAt(x, y + 0.56, 0.05) + 0.06, this.lean]) if (want > lo && want <= hi) lo = want;
-    if (!n) return lo;
-    return lo <= hi ? Math.min(hi, Math.max(lo, s / n)) : (lo + hi) / 2;
+    // the head sits twice as far up the chest's line as the shoulders do, so leaning in swings it in twice as deep
+    const chest = Math.max(hard[2], hard[3] - 0.1, (hard[3] + 1.08 * this.zm) / 2.08);
+    const rest = p => n[p] ? sum[p] / n[p] + BODY_GAP : -1e9;
+    const free = [Math.max(0.32, hard[0], rest(0)), Math.max(0.32, chest, rest(2))];
+    const want = [0, 1].map(arm => {
+      // b: as far out as is comfortable for the holding limbs; far: as far as they can go when something solid is in the way
+      let lo = free[arm], a = -1e9, b = 1e9, far = 1e9, m = 0, k = 0;
+      for (const l of this.limbs) if (l.arm === !!arm && l.grip) {
+        const gz = l.grip.z + l.p.off[2], d = 0.72 * l.p.max;
+        k++; m += gz; a = Math.max(a, gz - d); b = Math.min(b, gz + d); far = Math.min(far, gz + 0.86 * l.p.max);
+      }
+      for (const l of this.limbs) if (l.arm === !!arm && l.dragging) {
+        // lean out toward a hold the hand is going for; looked up once per move of the cursor, not every physics step
+        if (l.ahead === undefined) l.ahead = level.gripsNear(l.target.x, l.target.y, SNAP).reduce((q, g) => (g.z <= this.z + 0.7 && (!q || g.d < q.d) ? g : q), null)?.z ?? null;
+        if (l.ahead !== null) lo = Math.max(lo, l.ahead + l.p.off[2] - 0.5 * l.p.max);
+      }
+      if (!k) return { z: lo, max: 1e9, held: false };
+      const need = arm ? chest : hard[0];
+      return { z: Math.max(a > b ? (a + b) / 2 : Math.min(b, Math.max(lo, a, m / k)), Math.min(far, need)), max: Math.max(far, (a + b) / 2), held: true };
+    });
+    let [zh, zs] = [want[0].z, want[1].z];
+    // hips hang under the chest until a foot is on
+    if (!want[0].held && want[1].held) zh = Math.max(zh, zs - 0.12);
+    const B = 0.36;
+    if (zs > zh + B) zh = Math.min(want[0].max, zs - B);
+    if (zh > zs + B) zs = Math.min(want[1].max, zh - B);
+    zs = Math.min(zs, zh + B); zh = Math.min(zh, zs + B);
+    const mid = (zs + zh) / 2, zm = THREE.MathUtils.clamp(Math.max(mid, hard[1]), mid, mid + 0.15);
+    // Where the holds won't let the body lean out far enough, it slides off sideways instead, or down from under an overhang.
+    let px = 0, py = 0, turn = 0;
+    k = 0;
+    for (let v = -0.36; v < 0.63; v += 0.075, k += 5) {
+      const part = v < -0.13 ? 0 : v < 0.1 ? 1 : v < 0.38 ? 2 : 3, to = part === 0 ? zh : part === 1 ? zm : zs;
+      const d = Math.min(1, (Math.max(_sf[k], _sf[k + 1], _sf[k + 2], _sf[k + 3], _sf[k + 4]) + 0.03 - to) / 0.15);
+      if (d <= 0) continue;
+      const slope = _sf[k + 4] + _sf[k + 3] - _sf[k + 1] - _sf[k], side = Math.abs(slope) < 0.04 ? 0 : -Math.sign(slope); // toward where it's shallower
+      px += side * d; turn -= side * d * v;
+      if (part === 3) py -= d;
+    }
+    px = THREE.MathUtils.clamp(px / 3, -1, 1); py = Math.max(-1, py / 2);
+    this.push.set(px * c - py * s, px * s + py * c);
+    this.turn = THREE.MathUtils.clamp(turn, -1, 1);
+    const ease = (z, to, need) => z + (to - z) * (1 - Math.exp(-dt * (to > z && z < need ? 18 : 8)));
+    this.zh = ease(this.zh, zh, hard[0]);
+    this.zs = ease(this.zs, zs, chest);
+    this.zm = ease(this.zm, zm, hard[1]);
   }
 
   // --- control API (one limb = one player) ---
@@ -104,8 +169,9 @@ export class Climber {
     l.prev = l.grip;
     l.grip = null;
     l.dragging = true;
+    l.ahead = undefined;
   }
-  aim(i, x, y) { this.limbs[i].target.set(x, y); }
+  aim(i, x, y) { const l = this.limbs[i]; if (l.target.x !== x || l.target.y !== y) { l.target.set(x, y); l.ahead = undefined; } }
   // a drop on nothing puts the limb back on the hold it came from, if that's still there and in reach
   drop(i, level) {
     const l = this.limbs[i], p = l.prev;
@@ -133,18 +199,18 @@ export class Climber {
     const r = this.rootOf(l), c = Math.cos(this.ang), s = Math.sin(this.ang);
     return -(x - r.x) * s + (y - r.y) * c <= l.p.up + 0.06;
   }
+  // what the limb would hold if it let go now: the closest thing to where the hand or foot is seen, then to the cursor
   candidate(i, level) {
-    const l = this.limbs[i];
-    const r = this.rootOf(l);
+    const l = this.limbs[i], r = this.rootOf(l);
     for (const p of [l.end, l.target]) {
-      const sz = level.surfaceAt ? level.surfaceAt(p.x, p.y) : null;
+      const sz = level.surfaceAt(p.x, p.y);
       let best = null, bd = 1e9;
-      for (const n of level.nearAll(p.x, p.y, SNAP)) {
+      for (const n of level.gripsNear(p.x, p.y, SNAP)) {
         if (Math.hypot(n.x - r.x, n.y - r.y) > this.reach2D(l, n.z + l.p.off[2]) + 0.1 || !this.legOk(l, n.x, n.y)) continue;
-        const d = Math.hypot(n.d, sz === null ? 0 : (n.z - sz) * 0.6);
+        const d = Math.hypot(n.d, (n.z - sz) * 0.6) - (n.hold ? 0.04 : 0); // a placed hold wins a tie: it may be a checkpoint or the finish
         if (d < bd) { bd = d; best = n; }
       }
-      if (best) return best;
+      if (best) return level.resolve(best);
     }
     return null;
   }
@@ -214,14 +280,13 @@ export class Climber {
     this.angVel *= grips ? 0.97 : 0.995;
     this.pos.addScaledVector(this.vel, dt);
     this.ang = THREE.MathUtils.clamp(this.ang + this.angVel * dt, -0.9, 0.9);
-    this.lean = 0;
-    for (const l of this.limbs) if (l.dragging) {
-      const n = level.nearest(l.target.x, l.target.y, SNAP);
-      if (n) this.lean = Math.max(this.lean, n.z + l.p.off[2] - 0.5 * l.p.max);
+    this.fitBody(level, dt);
+    if (this.push.x || this.push.y) {
+      this.pos.addScaledVector(this.push, dt * 0.8);
+      this.ang = THREE.MathUtils.clamp(this.ang + this.turn * dt * 1.5, -0.9, 0.9);
+      const n = this.push.clone().normalize(), into = this.vel.dot(n);
+      if (into < 0) this.vel.addScaledVector(n, -into);
     }
-    this.z += (this.surfaceZ(level) - this.z) * Math.min(1, dt * 8);
-    // overhangs stop the head instead of shoving the body out
-    if (level.depthAt(this.pos.x, this.pos.y + 0.56, 0.05) > this.z) { this.pos.y -= dt * 0.8; if (this.vel.y > 0) this.vel.y = 0; }
 
     // hard limb-length constraints in 3D (rigid-body projection)
     for (let it = 0; it < 6; it++) {
@@ -317,32 +382,32 @@ export class Climber {
     }
   }
 
-  // --- network snapshot: 4 + 9 per limb numbers ---
+  // --- network snapshot: 5 + 9 per limb numbers ---
   snapshot() {
     const q = v => Math.round(v * 1000) / 1000;
-    const out = [q(this.pos.x), q(this.pos.y), q(this.z), q(this.ang)];
+    const out = [q(this.pos.x), q(this.pos.y), q(this.ang), q(this.zs), q(this.zh)];
     for (const l of this.limbs) out.push(q(l.end.x), q(l.end.y), l.grip ? l.grip.hold.id : -1, l.grip ? q(l.grip.u) : 0,
       q(l.stamina), l.dragging ? 1 : 0, q(l.target.x), q(l.target.y), q(l.drain));
     return out;
   }
   applySnapshot(a, b, k, level) {
     const L = i => a[i] + (b[i] - a[i]) * k;
-    this.pos.set(L(0), L(1)); this.z = L(2); this.ang = L(3);
+    this.pos.set(L(0), L(1)); this.ang = L(2); this.zs = L(3); this.zh = L(4); this.zm = (this.zs + this.zh) / 2;
     const P = {};
     this.limbs.forEach((l, i) => {
-      const o = 4 + i * 9, id = b[o + 2];
+      const o = 5 + i * 9, id = b[o + 2];
       l.stamina = L(o + 4); l.drain = b[o + 8];
       if (l.local && l.dragging) { l.grip = null; return; }
       if (!l.local) { l.dragging = !!b[o + 5]; l.target.set(L(o + 6), L(o + 7)); }
-      if (id >= 0) {
-        const h = level.holds[id];
+      if (id !== -1) {
+        const h = level.holdById(id);
         level.holdPoint(h, b[o + 3], P);
         if (!l.grip || l.grip.hold !== h) l.punch = 1;
         l.grip = { hold: h, u: b[o + 3], x: P.x, y: P.y, z: P.z };
         l.end.set(P.x, P.y);
       } else {
         l.grip = null;
-        if (!l.local) a[o + 2] >= 0 ? l.end.set(b[o], b[o + 1]) : l.end.set(L(o), L(o + 1));
+        if (!l.local) a[o + 2] !== -1 ? l.end.set(b[o], b[o + 1]) : l.end.set(L(o), L(o + 1));
       }
     });
   }
@@ -354,9 +419,16 @@ export class Climber {
     scene.add(g);
     const mat = toon('#ffffff', { vertexColors: true });
     const mesh = (list, parent) => { const m = new THREE.Mesh(bake(list), mat); m.castShadow = true; parent.add(m); return m; };
-    const torso = this.torso = new THREE.Group();
-    g.add(torso);
-    mesh(this.buildBody(), torso);
+    // the trunk bends at the waist: `torso` carries the chest, the pack and the head, `pelvis` the hips
+    const torso = this.torso = new THREE.Bone(), pelvis = this.pelvis = new THREE.Bone();
+    g.add(torso, pelvis);
+    const parts = this.buildBody(), body = new THREE.SkinnedMesh(skin(bake(parts), parts), mat);
+    body.castShadow = true;
+    body.geometry.computeBoundingBox();
+    this.packZ = body.geometry.boundingBox.max.z;
+    body.frustumCulled = false;
+    g.add(body);
+    body.bind(new THREE.Skeleton([torso, pelvis], [new THREE.Matrix4(), new THREE.Matrix4()]), new THREE.Matrix4());
     const head = this.head = new THREE.Group();
     head.position.y = 0.5;
     torso.add(head);
@@ -416,7 +488,9 @@ export class Climber {
       const x = s * 0.12, z = backZ(x, -0.17);
       part(t, new THREE.TorusGeometry(0.024, 0.006, 6, 16), METAL, [x, -0.183, z + 0.01], [0, s * 0.6, 0], [0.7, 1, 1]);
     }
+    const n = t.length;
     this.buildPack(t);
+    t.slice(n).forEach(geo => { geo.userData.rigid = true; });
     return t;
   }
 
@@ -459,19 +533,20 @@ export class Climber {
   }
 
   render(dt, level, selected, t) {
-    this.torso.position.set(this.pos.x, this.pos.y, this.z);
-    this.torso.rotation.set(0, 0, this.ang);
-    this.torso.updateMatrixWorld(true);
+    for (const [b, pitch] of [[this.torso, this.chestPitch], [this.pelvis, this.hipPitch]]) {
+      b.position.set(this.pos.x, this.pos.y, this.zm);
+      b.rotation.set(pitch, 0, this.ang, 'ZYX');
+      b.updateMatrixWorld(true);
+    }
     const sel = this.limbs[selected];
     const look = Math.atan2(sel.end.x - this.pos.x, 0.8) * 0.6;
     this.head.rotation.y += (THREE.MathUtils.clamp(-look, -0.7, 0.7) - this.head.rotation.y) * Math.min(1, dt * 8);
-    this.head.rotation.x = THREE.MathUtils.clamp((sel.end.y - this.pos.y) * 0.3, -0.4, 0.4);
+    this.head.rotation.x = THREE.MathUtils.clamp((sel.end.y - this.pos.y) * 0.3, -0.4, 0.4) - this.chestPitch * 0.6;
 
     const A = new THREE.Vector3(), C = new THREE.Vector3(), Bv = new THREE.Vector3(), J = new THREE.Vector3(), dir = new THREE.Vector3(), out = new THREE.Vector3(), pv = new THREE.Vector3();
     for (const l of this.limbs) {
-      A.set(l.root[0], l.root[1], 0.02);
-      this.torso.localToWorld(A);
-      A.z = this.rootZ(l);
+      A.set(l.root[0], l.root[1], l.arm ? 0.02 : 0);
+      (l.arm ? this.torso : this.pelvis).localToWorld(A);
       if (l.grip) {
         const [gx, gy, gz] = this.gripTarget(l);
         C.set(gx, gy, gz);
@@ -480,39 +555,52 @@ export class Climber {
         const tr = l.drain >= 0.05 ? 0.022 * Math.max(0, 1 - l.stamina / 0.35) ** 1.5 + (l.stamina <= 0 ? 0.01 : 0) : 0;
         if (tr) C.x += (Math.random() - 0.5) * tr, C.y += (Math.random() - 0.5) * tr;
       } else {
-        const solid = level.depthAt(l.end.x, l.end.y, 0.06) + 0.08;
-        let ez = Math.max(this.z - (l.arm ? 0.1 : 0.12), solid);
-        if (level.surfaceAt) {
-          const rz = this.rootZ(l), reach = l.p.max * 0.75;
-          const sz = level.surfaceAt(l.end.x, l.end.y) + 0.06;
-          if (sz < rz + 0.45) ez = Math.max(solid, sz, rz - reach);
-          const n = l.dragging && level.nearest(l.end.x, l.end.y, SNAP);
-          if (n) ez += (n.z + l.p.off[2] - ez) * (1 - n.d / SNAP) ** 2;
-        }
+        let ez = Math.max(this.z - (l.arm ? 0.1 : 0.12), level.depthAt(l.end.x, l.end.y, 0.06) + 0.08);
+        const rz = this.rootZ(l), reach = l.p.max * 0.75;
+        const sz = level.surfaceAt(l.end.x, l.end.y) + 0.06;
+        if (sz < rz + 0.45) ez = Math.max(sz, rz - reach);
+        const n = l.dragging && this.candidate(l.i, level), near = n && Math.hypot(n.x - l.end.x, n.y - l.end.y);
+        if (n && near < SNAP) ez += (n.z + l.p.off[2] - ez) * (1 - near / SNAP) ** 2;
         l.endZ += (ez - l.endZ) * Math.min(1, dt * 9);
         C.set(l.end.x, l.end.y, l.endZ);
       }
+      // a fresh grip slides the last few centimetres instead of teleporting
+      l.seen ??= C.clone(); l.slide ??= new THREE.Vector3();
+      if (l.grip && l.grip.hold !== l.held && l.seen.distanceTo(C) < 0.6) l.slide.subVectors(l.seen, C);
+      l.held = l.grip?.hold ?? null;
+      l.slide.multiplyScalar(l.grip ? Math.exp(-dt * 26) : 0);
+      C.add(l.slide);
+      l.seen.copy(C);
+      // a hand that holds stays on its hold: the limb stretches a little before it lets the two come apart
       dir.subVectors(C, A);
-      if (dir.length() > l.p.a + l.p.b) C.copy(A).addScaledVector(dir.normalize(), l.p.a + l.p.b);
+      const span = l.p.a + l.p.b, k = THREE.MathUtils.clamp(dir.length() / span * 1.002, 1, l.grip ? 1.3 : 1), a = l.p.a * k, b = l.p.b * k;
+      if (dir.length() > span * k) C.copy(A).addScaledVector(dir.normalize(), span * k);
       // pick the bend direction that keeps elbow/knee out of the scenery
       // knees bend out to the side (frog), never back toward the camera
       // a crossing foot turns the knee forward instead, so the thigh doesn't swing out and back across
       const crossing = !l.arm && ((C.x - A.x) * Math.cos(this.ang) + (C.y - A.y) * Math.sin(this.ang)) * l.side < -0.05;
-      const poles = l.arm ? [[l.side * 0.7, -0.5, 0.45], [l.side * 0.3, -0.3, 1]]
-        : crossing ? [[l.side * 0.25, 0.2, -0.6], [l.side * 0.45, 0.35, 0], [l.side * 0.6, -0.4, 0.04]]
-        : [[l.side * 0.8, 0.2, -0.1], [l.side * 0.8, 0.3, 0.06], [l.side * 0.6, -0.4, 0.04]];
+      const poles = l.arm ? [[l.side * 0.7, -0.5, 0.45], [l.side * 0.3, -0.3, 1], [l.side, 0.15, 0.5], [l.side * 0.4, 0.6, 0.8], [l.side * 0.1, 0, 1]]
+        : crossing ? [[l.side * 0.25, 0.2, -0.6], [l.side * 0.45, 0.35, 0], [l.side * 0.6, -0.4, 0.04], [l.side * 0.6, 0.2, 0.5]]
+        : [[l.side * 0.8, 0.2, -0.1], [l.side * 0.8, 0.3, 0.06], [l.side * 0.6, -0.4, 0.04], [l.side * 0.8, 0.2, 0.45], [l.side * 0.35, 0.2, 0.9]];
+      const r0 = l.arm ? 0.055 : 0.07;
+      const inside = (p, q, t) => {
+        const x = p.x + (q.x - p.x) * t, y = p.y + (q.y - p.y) * t, z = p.z + (q.z - p.z) * t, f = level.wallAt(x, y);
+        return f > z - r0 && (f < z + 0.35 || level.solidAt(x, y, z)) ? Math.min(0.5, f + r0 - z) : 0;
+      };
       let bestPen = 1e9, best = poles[0];
-      for (const p of poles) {
-        solveIK(A, C, l.p.a, l.p.b, pv.set(...p), J);
-        const pen = Math.max(0, level.depthAt(J.x, J.y, 0.05) + 0.07 - J.z);
-        if (pen < bestPen - 0.01) { bestPen = pen; best = p; }
-      }
+      poles.forEach((p, i) => {
+        solveIK(A, C, a, b, pv.set(...p), J);
+        const pen = inside(A, J, 0.5) + inside(A, J, 0.8) + 1.5 * inside(A, J, 1) + inside(J, C, 0.3) + inside(J, C, 0.6) + i * 0.02 - (l.bend === i ? 0.03 : 0);
+        if (pen < bestPen) { bestPen = pen; best = p; l.pick = i; }
+      });
+      l.bend = l.pick;
       // ease between bend directions so a switch swings the joint round instead of popping it
       l.pole ??= new THREE.Vector3(...best);
       l.pole.lerp(pv.set(...best), Math.min(1, dt * 14));
-      solveIK(A, C, l.p.a, l.p.b, l.pole, Bv, out);
+      solveIK(A, C, a, b, l.pole, Bv, out);
       orient(l.upper, A, Bv, out);
       orient(l.lower, Bv, C, out);
+      l.upper.scale.y = l.lower.scale.y = k;
       l.hand.position.copy(C);
       if (l.arm) {
         dir.subVectors(C, Bv).normalize();
@@ -702,6 +790,20 @@ function bake(list) {
   let o = 0;
   for (const p of list) { col.set(p.attributes.color.array, o); o += p.attributes.color.array.length; }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+// everything above the waist follows the chest, everything below it the hips; the pack stays stiff
+function skin(g, list) {
+  const P = g.attributes.position, idx = new Uint16Array(P.count * 4), w = new Float32Array(P.count * 4);
+  let i = 0;
+  for (const p of list) for (const end = i + p.attributes.position.count; i < end; i++) {
+    const k = p.userData.rigid ? 1 : smooth(-0.13, 0.11, P.getY(i));
+    idx[i * 4 + 1] = 1;
+    w[i * 4] = k; w[i * 4 + 1] = 1 - k;
+  }
+  g.setAttribute('skinIndex', new THREE.BufferAttribute(idx, 4));
+  g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4));
   return g;
 }
 

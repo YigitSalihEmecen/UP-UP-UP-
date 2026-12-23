@@ -207,29 +207,28 @@ export function makeKit(scene, { sky }) {
       x = m.px + dx * c - dy * s; y = m.py + dx * s + dy * c;
     }
     out.x = x; out.y = y; out.z = h.z;
+    if (h.fit) { // see bakeSurface: [dy, dz] along the hold
+      const n = h.fit.length / 2 - 1, f = Math.min(Math.max(u, 0), 1) * n, i = Math.min(f | 0, n - 1) * 2, t = f - i / 2;
+      out.y += h.fit[i] * (1 - t) + h.fit[i + 2] * t;
+      out.z += h.fit[i + 1] * (1 - t) + h.fit[i + 3] * t;
+    }
     return out;
   };
-  const A = {}, Bp = {};
+  const A = {}, Bp = {}, Q = {};
   kit.nearAll = (x, y, r) => {
     const out = [];
     for (const h of holds) {
       if (!h.alive) continue;
       kit.holdPoint(h, 0, A); kit.holdPoint(h, 1, Bp);
-      const [d, u] = segDist(x, y, A.x, A.y, Bp.x, Bp.y);
-      if (d < r) out.push({ hold: h, u, x: A.x + (Bp.x - A.x) * u, y: A.y + (Bp.y - A.y) * u, z: h.z, d });
+      const [d0, u] = segDist(x, y, A.x, A.y, Bp.x, Bp.y);
+      if (d0 > r + 0.25) continue;
+      kit.holdPoint(h, u, Q);
+      const d = Math.hypot(Q.x - x, Q.y - y);
+      if (d < r) out.push({ hold: h, u, x: Q.x, y: Q.y, z: Q.z, d });
     }
     return out;
   };
-  kit.nearest = (x, y, r) => {
-    let best = null, bd = r;
-    for (const h of holds) {
-      if (!h.alive) continue;
-      kit.holdPoint(h, 0, A); kit.holdPoint(h, 1, Bp);
-      const [d, u] = segDist(x, y, A.x, A.y, Bp.x, Bp.y);
-      if (d < bd) { bd = d; best = { hold: h, u, x: A.x + (Bp.x - A.x) * u, y: A.y + (Bp.y - A.y) * u, z: h.z, d }; }
-    }
-    return best;
-  };
+  kit.nearest = (x, y, r) => kit.nearAll(x, y, r).reduce((b, n) => (!b || n.d < b.d ? n : b), null);
 
   // crumbling holds: touch → shake → crumble (host decides, everyone animates)
   kit.looseMesh = (h, mesh) => { h.mesh = mesh; h.home = mesh.position.clone(); h.homeRot = mesh.rotation.clone(); loose.push(h); };
@@ -325,6 +324,7 @@ export function flock(kit, spots, { color = '#9AA0AE', wing = '#6E7483', neck, s
   const mVert = toon('#fff', { vertexColors: true }), mWhite = toon('#F4F1EA'), mFoot = toon('#E8806A');
   const birds = spots.map(([x, y, z]) => {
     const g = new THREE.Group();
+    g.userData.prop = true;
     part(bodyGeo, mVert, g, 1, 1, 1, 0, 0.01, 0);
     part(GEO.sph, mBody, g, 0.09, 0.088, 0.092, 0, 0.09, 0.1);
     const beak = part(GEO.cone, mBeak, g, 0.02, 0.045, 0.017, 0, 0.083, 0.15); beak.rotation.x = Math.PI / 2 + 0.3;
@@ -387,6 +387,7 @@ export function drift(kit, { count = 40, colors, area, size = 0.12, fall = 0.6, 
   const ps = Array.from({ length: count }, (_, i) => ({ p: new THREE.Vector3(area[0] + Math.random() * (area[1] - area[0]), area[2] + Math.random() * (area[3] - area[2]), 0.5 + Math.random() * 3), r: Math.random() * 6, s: 0.6 + Math.random() * 0.8 }));
   const c = new THREE.Color();
   ps.forEach((_, i) => mesh.setColorAt(i, c.set(colors[i % colors.length])));
+  mesh.userData.prop = true;
   kit.root.add(mesh);
   const m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3();
   kit.anim((dt, t) => {

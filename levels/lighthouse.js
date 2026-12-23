@@ -988,11 +988,7 @@ export function build(scene) {
   const lst = { th: 0.2, thv: 0, ph: 0.1, phv: 0, p: null, v: V(), a: V() };
   const hookP = V(), _p = V(), _nv = V();
   const hang = rig => {
-    const r0 = rig.torso.rotation.z, p0 = rig.torso.position.clone();
-    rig.torso.rotation.z = 0; rig.torso.position.set(0, 0, 0); rig.torso.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(rig.torso);
-    rig.torso.rotation.z = r0; rig.torso.position.copy(p0); rig.torso.updateMatrixWorld(true);
-    lantern.position.set(0.17, 0.05, box.max.z - 0.03); lantern.scale.setScalar(1.55);
+    lantern.position.set(0.17, 0.05, rig.packZ - 0.03); lantern.scale.setScalar(1.55);
     rig.torso.add(lantern); lst.p = null;
   };
   const swingLamp = (dt, t, rig) => {
@@ -1005,7 +1001,7 @@ export function build(scene) {
     lst.thv += (-(9.8 / L) * Math.sin(lst.th) - (ax / L) * Math.cos(lst.th) + g * 6 * Math.sin(t * 2.7) - 1.6 * lst.thv) * dt;
     lst.phv += (-(9.8 / L) * Math.sin(lst.ph - 0.06) + Math.abs(ay) * 0.05 * Math.sin(t * 1.9) + g * 3 * Math.sin(t * 3.4 + 1) - 1.6 * lst.phv) * dt;
     lst.th = clamp(lst.th + lst.thv * dt, -1.1, 1.1); lst.ph = clamp(lst.ph + lst.phv * dt, -0.05, 0.7);
-    swing.rotation.set(lst.ph, 0, lst.th - rig.ang, 'ZXY');
+    swing.rotation.set(lst.ph - rig.chestPitch, 0, lst.th - rig.ang, 'ZXY');
     climberLight.intensity = 15 + 1.4 * Math.sin(t * 11) * Math.sin(t * 4.3);
     lglow.material.opacity = 0.5 + 0.08 * Math.sin(t * 11) * Math.sin(t * 4.3);
   };

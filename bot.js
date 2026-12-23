@@ -7,12 +7,12 @@ const STEP = 1 / 240;
 
 const sim = s => { const level = lv(); for (let i = 0; i < s * 240; i++) { rig.step(STEP, level); level.tick(STEP, true, rig); } };
 const snap = () => ({
-  pos: rig.pos.clone(), vel: rig.vel.clone(), ang: rig.ang, av: rig.angVel, z: rig.z, lt: lv().time,
+  pos: rig.pos.clone(), vel: rig.vel.clone(), ang: rig.ang, av: rig.angVel, z: [rig.zs, rig.zm, rig.zh], lt: lv().time,
   limbs: rig.limbs.map(l => ({ end: l.end.clone(), ev: l.endVel.clone(), grip: l.grip && { ...l.grip }, drag: l.dragging, t: l.target.clone(), s: l.stamina, sl: l.slip || 0 })),
   holds: lv().holds.map(h => [h.alive, h.timer]),
 });
 const restore = s => {
-  rig.pos.copy(s.pos); rig.vel.copy(s.vel); rig.ang = s.ang; rig.angVel = s.av; rig.z = s.z;
+  rig.pos.copy(s.pos); rig.vel.copy(s.vel); rig.ang = s.ang; rig.angVel = s.av; [rig.zs, rig.zm, rig.zh] = s.z;
   lv().applyTime(s.lt);
   s.limbs.forEach((q, i) => { const l = rig.limbs[i]; l.end.copy(q.end); l.endVel.copy(q.ev); l.grip = q.grip && { ...q.grip }; l.dragging = q.drag; l.target.copy(q.t); l.stamina = q.s; l.slip = q.sl; });
   lv().holds.forEach((h, i) => { [h.alive, h.timer] = s.holds[i]; });
@@ -26,7 +26,7 @@ function plan(cp, opts = {}) {
   try { return run(cp, opts); } finally { rig.events = events; lv().emit = emit; }
 }
 
-function run(cp, { moves = 160, gx = null, verbose = false, start = null }) {
+function run(cp, { moves = 160, gx = null, verbose = false, start = null, each = null }) {
   const level = lv();
   if (start) { level.reset(); rig.reset(level, { grips: start }); } else { S.cp = cp; respawn(true); }
   sim(0.5);
@@ -65,6 +65,7 @@ function run(cp, { moves = 160, gx = null, verbose = false, start = null }) {
     }
     if (!bm) break;
     move(...bm);
+    each?.();
     last = bm[0];
     trail.push(`${rig.limbs[bm[0]].name} → (${bm[1].toFixed(2)}, ${bm[2].toFixed(2)})  torso (${rig.pos.x.toFixed(1)}, ${rig.pos.y.toFixed(2)}, z ${rig.z.toFixed(2)}) grips ${rig.gripCount} st ${rig.limbs.map(q => q.stamina.toFixed(2)).join('/')}`);
     if (rig.limbs.some(q => q.grip?.hold.kind === 'finish')) { trail.push('FINISH'); break; }
@@ -107,6 +108,10 @@ function runBeam(cp, { width = 6, depth = 200, per = 10, start = null, until = I
             if (!seen.has(k) && Math.hypot(P.x - r.x, P.y - r.y) < l.p.max + 0.15) { seen.add(k); pts.push([P.x, P.y]); }
             if (len < 0.01) break;
           }
+        }
+        for (const e of level.gripsNear(r.x, r.y, l.p.max + 0.1)) { // visible edges count too
+          const k = `${Math.round(e.x / 0.25)},${Math.round(e.y / 0.25)}`;
+          if (!seen.has(k)) { seen.add(k); pts.push([e.x, e.y]); }
         }
         pts.sort((a, b) => b[1] - a[1]);
         const tries = pts.slice(0, per);

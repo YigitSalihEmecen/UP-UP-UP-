@@ -3,6 +3,7 @@ import { Climber, LIMBS } from './rig.js';
 import { createPost, FX_LAYER } from './post.js';
 import { initAudio, play, chime, prefetchAudio, audioFiles, getVolume, setVolume, playTheme, playClimb } from './audio.js';
 import * as net from './net.js';
+import { bakeSurface } from './surface.js';
 
 const LEVELS = {
   tree: { name: 'TREE', color: '#3BB273', load: () => import('./levels/tree.js') },
@@ -167,7 +168,7 @@ function loadLevel(key) {
     level?.dispose();
     S.levelKey = key;
     level = mod.build(scene);
-    bakeSurface(level);
+    bakeSurface(renderer, scene, level);
     camera.far = level.camFar ?? 200;
     camera.updateProjectionMatrix();
     Object.defineProperty(level, 'isHost', { get: auth });
@@ -182,61 +183,6 @@ function loadLevel(key) {
     respawn(true);
     delete pending[key];
   })());
-}
-
-// one ortho snapshot of the level's front surface, so a free hand or foot can glide over its real shape
-function bakeSurface(lv) {
-  const R = 0.05, [ZMIN, ZMAX] = lv.depthRange ?? [-4, 6], X0 = -12, X1 = 12, Y0 = -1.5;
-  const Y1 = Math.max(...lv.sections.map(s => s.y)) + 16;
-  const W = Math.round((X1 - X0) / R), H = Math.min(4096, Math.round((Y1 - Y0) / R));
-  const cam = new THREE.OrthographicCamera(X0, X1, Y0 + H * R, Y0, 0.5, ZMAX - ZMIN + 1);
-  cam.position.set(0, 0, ZMAX + 0.5);
-  cam.updateMatrixWorld();
-  const rt = new THREE.WebGLRenderTarget(W, H);
-  const mat = new THREE.ShaderMaterial({
-    side: THREE.DoubleSide,
-    vertexShader: `varying float vZ; varying float vUp;
-      #include <common>
-      void main() {
-        #include <begin_vertex>
-        #include <project_vertex>
-        vec4 wp = vec4(transformed, 1.0);
-        #ifdef USE_INSTANCING
-          wp = instanceMatrix * wp;
-        #endif
-        vZ = (modelMatrix * wp).z;
-        vec3 n = normal;
-        #ifdef USE_INSTANCING
-          n = mat3(instanceMatrix) * n;
-        #endif
-        vUp = normalize(mat3(modelMatrix) * n).y;
-      }`,
-    fragmentShader: `varying float vZ; varying float vUp;
-      void main() {
-        if (vUp > 0.9) discard;
-        float q = floor(clamp((vZ - ${ZMIN.toFixed(1)}) / ${(ZMAX - ZMIN).toFixed(1)}, 0.0, 1.0) * 65535.0 + 0.5);
-        gl_FragColor = vec4(floor(q / 256.0) / 255.0, mod(q, 256.0) / 255.0, 0.0, 1.0);
-      }`,
-  });
-  const hidden = scene.children.filter(o => o !== lv.root && o.visible);
-  hidden.forEach(o => o.visible = false);
-  const bg = scene.background, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
-  scene.background = null; scene.overrideMaterial = mat;
-  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(scene, cam);
-  const px = new Uint8Array(W * H * 4);
-  renderer.readRenderTargetPixels(rt, 0, 0, W, H, px);
-  renderer.setRenderTarget(null); renderer.setClearColor(clear, alpha);
-  scene.background = bg; scene.overrideMaterial = null;
-  hidden.forEach(o => o.visible = true);
-  rt.dispose(); mat.dispose();
-  const field = new Float32Array(W * H);
-  for (let i = 0; i < W * H; i++) field[i] = px[i * 4 + 3] ? ZMIN + (px[i * 4] * 256 + px[i * 4 + 1]) / 65535 * (ZMAX - ZMIN) : ZMIN;
-  const at = (x, y) => {
-    const fx = THREE.MathUtils.clamp((x - X0) / R - 0.5, 0, W - 1.001), fy = THREE.MathUtils.clamp((y - Y0) / R - 0.5, 0, H - 1.001);
-    const ix = fx | 0, iy = fy | 0, tx = fx - ix, ty = fy - iy, i = iy * W + ix;
-    return (field[i] * (1 - tx) + field[i + 1] * tx) * (1 - ty) + (field[i + W] * (1 - tx) + field[i + W + 1] * tx) * ty;
-  };
-  lv.surfaceAt = (x, y, r = 0.05) => Math.max(at(x, y), at(x + r, y), at(x - r, y), at(x, y + r), at(x, y - r));
 }
 
 function respawn(quiet) {
@@ -259,7 +205,7 @@ function react(e) {
   const l = rig.limbs[e.i];
   switch (e.type) {
     case 'grab': {
-      const h = level.holds[e.id], power = Math.min(1, 0.35 + e.speed * 0.08);
+      const h = level.holdById(e.id), power = Math.min(1, 0.35 + e.speed * 0.08);
       play(h.mat, { vol: 0.55 + power * 0.45, rate: l.arm ? 1.05 : 0.85 });
       play('slap', { vol: 0.35 + power * 0.3, rate: l.arm ? 1.1 : 0.8, delay: 0.005 });
       burst(e.x, e.y + (l.arm ? 0.03 : 0.05), e.z, l.color, power);
@@ -393,11 +339,19 @@ function select(i) {
   play('click', { vol: 0.35, rate: 1.4 });
 }
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+// where the pointer touches the level: march its ray onto the surface, within the climber's reach in depth
 function toWorld(cx, cy) {
   ndc.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  const t = (rig.z - 0.12 - ray.ray.origin.z) / ray.ray.direction.z;
-  return cursor.set(ray.ray.origin.x + ray.ray.direction.x * t, ray.ray.origin.y + ray.ray.direction.y * t);
+  const o = ray.ray.origin, d = ray.ray.direction, at = z => (z - o.z) / d.z, back = rig.z - 0.35;
+  let z = rig.z + 0.45, clear = false;
+  for (; z > back; z -= 0.02) {
+    const t = at(z), f = level.wallAt(o.x + d.x * t, o.y + d.y * t);
+    if (f < z) clear = true;
+    else if (clear) break; // in front of it a moment ago, behind it now; starting out behind means it's foreground
+  }
+  const t = at(Math.max(z, back));
+  return cursor.set(o.x + d.x * t, o.y + d.y * t);
 }
 let lastClient = [innerWidth / 2, innerHeight / 2], lastAim = 0;
 addEventListener('pointermove', e => { lastClient = [e.clientX, e.clientY]; });
@@ -406,7 +360,7 @@ renderer.domElement.addEventListener('pointerdown', e => {
   toWorld(e.clientX, e.clientY);
   if (S.role === 'solo') {
     let best = -1, bd = 0.28;
-    rig.limbs.forEach((l, i) => { const d = l.end.distanceTo(cursor); if (d < bd) { bd = d; best = i; } });
+    rig.limbs.forEach((l, i) => { const d = ray.ray.distanceToPoint(l.hand.position); if (d < bd) { bd = d; best = i; } });
     if (best >= 0) S.sel = best;
   }
   grab();
@@ -905,7 +859,8 @@ function tick() {
   reach.material.color.set(l.color);
   reach.position.set(root.x, root.y, rig.z - 0.05);
   reach.scale.setScalar(l.p.max);
-  reticle.position.set(S.dragging ? l.target.x : cursor.x, S.dragging ? l.target.y : cursor.y, rig.z + 0.13);
+  if (stickId === null) ray.ray.at((rig.z + 0.13 - ray.ray.origin.z) / ray.ray.direction.z, reticle.position); // right under the pointer
+  else reticle.position.set(l.target.x, l.target.y, rig.z + 0.13);
   const cand = S.dragging ? rig.candidate(S.sel, level) : null;
   snapOuter.visible = snapInner.visible = !!cand && playing;
   if (cand) {
