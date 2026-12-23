@@ -15,7 +15,7 @@ const C = {
 // blind arches, six open loggias of thirty columns, and the narrower belfry. Everything is built upright in the
 // tower's own frame and tipped as one; holds and solids are carried over into the world by P.
 const LEAN = 0.07, cL = Math.cos(LEAN), sL = Math.sin(LEAN);
-const R0 = 7.3, RC = 6.95, RI = 6.0, RB = 4.75, RBI = 4.3;
+const R0 = 7.3, RC = 6.95, RI = 6.0, RB = 5.95, RBI = 5.5, BDEG = 24;
 const Y1 = 0.9, YG = 11.2, HG = 6.0, YT = YG + 6 * HG, YB0 = YT + 1.05, YB1 = 54.0, YB2 = 54.4, TOP = YB2 + 0.97;
 const gb = i => YG + i * HG;
 const D = Math.PI / 180;
@@ -502,7 +502,11 @@ export function build(scene) {
     for (const s of [-1, 1]) for (let j = 0; j < 5; j++) {
       const cx = s * 0.36, cy = y + 0.4 + j * 0.65, fr = plate([[-0.27, -0.27], [0.27, -0.27], [0.27, 0.27], [-0.27, 0.27]], 0.09, { bevel: 0, holes: [[[-0.2, -0.2], [-0.2, 0.2], [0.2, 0.2], [0.2, -0.2]]] });
       put(mPaint, bend(bronze(fr).translate(cx, cy, 0.05), R0, 0));
-      if (j === 2) { put(mPaint, bend(bronze(place(lionHead(0.24), 0, 0, 0)).translate(cx, cy, 0.08), R0, 0)); put(mPaint, bend(tint(new THREE.TorusGeometry(0.085, 0.016, 7, 18), C.gold).translate(cx, cy - 0.09, 0.2), R0, 0)); } else put(mPaint, bend(bronze(motif[(j * 2 + (s > 0 ? 1 : 0)) % 8]()).translate(cx, cy, 0.05), R0, 0));
+      if (!j) { // a pull held in a lion's mouth
+        put(mPaint, bend(bronze(lionHead(0.3)).translate(cx, cy - 0.03, 0.08), R0, 0));
+        put(mPaint, bend(tint(turned([[0, -0.22], [0.028, -0.2], [0.042, -0.18], [0.028, -0.16], [0.032, 0], [0.028, 0.16], [0.042, 0.18], [0.028, 0.2], [0, 0.22]], 10).rotateZ(Math.PI / 2), C.gold).translate(cx, cy - 0.19, 0.29), R0, 0));
+        ledgeS(cx - 0.18, cx + 0.18, cy - 0.16, R0 + 0.3, 'metal');
+      } else if (j === 2) { put(mPaint, bend(bronze(place(lionHead(0.24), 0, 0, 0)).translate(cx, cy, 0.08), R0, 0)); put(mPaint, bend(tint(new THREE.TorusGeometry(0.085, 0.016, 7, 18), C.gold).translate(cx, cy - 0.09, 0.2), R0, 0)); } else put(mPaint, bend(bronze(motif[(j * 2 + (s > 0 ? 1 : 0)) % 8]()).translate(cx, cy, 0.05), R0, 0));
     }
     put(mPaint, bend(bronze(turned([[0.03, 0], [0.035, 3.4], [0, 3.41]], 8)).translate(0, y, 0.05), R0, 0));
     put(mTrim, bend(archGeo([[0.7, 0], [0.7, 0.08], [0.75, 0.13], [0.84, 0.13], [0.9, 0.08], [0.92, 0]], { n: 11, colors: [C.marble, C.rose] }).translate(0, Y1 + 4.05, 0), R0, 0));
@@ -511,6 +515,11 @@ export function build(scene) {
     const robe = (h, col) => tint(turned([[0.2, 0], [0.17, 0.12], [0.13, 0.3], [0.12, 0.36], [0.05, 0.42], [0, 0.42]].map(([r, q]) => [r * h, q * h]), 14).scale(1, 1, 0.5), col), fig = (x, h, col, veil) => join([robe(h, col), tint(new THREE.TorusGeometry(0.115 * h, 0.02 * h, 6, 20).translate(0, 0.53 * h, -0.02), C.gold), tint(place(head(HUMAN, [14, 10]), 0, 0.52 * h, 0.03, { sx: 0.14 * h, sy: 0.18 * h, sz: 0.15 * h }), C.marble), tint(place(new THREE.SphereGeometry(0.5, 12, 7, 0, 6.3, 0, 1.8), 0, 0.53 * h, 0.015, { sx: 0.175 * h, sy: 0.21 * h, sz: 0.17 * h }), veil)]).translate(x, Y1 + 4.07, 0.05);
     put(mPaint, bend(fig(0, 1.02, '#4E6FA8', '#F7F0E2'), R0, 0)); put(mPaint, bend(fig(0.1, 0.52, C.rose, '#8A5A3A').translate(0, 0.14, 0.07), R0, 0));
     for (const s of [-1, 1]) { put(mPaint, bend(fig(s * 0.42, 0.68, C.marble, C.honey), R0, 0)); put(mPaint, bend(tint(place(leaf(0.13, 0.34, { curl: 0 }), s * 0.53, Y1 + 4.15, 0.04, { rz: -s * 0.35 }), C.cream), R0, 0)); }
+  }
+  // guard stones either side of the portal, worn round by cart wheels
+  for (const s of [-1, 1]) {
+    put(mTrim, at(marbleC(rough(turned([[0.25, 0], [0.25, 0.14], [0.21, 0.19], [0.18, 0.3], [0.165, 0.78], [0.2, 0.82], [0.205, 0.9], [0.17, 0.98], [0.09, 1.0], [0, 1.0]], 18), { amount: 0.012, seed: 60 + s }), C.cream), s * 0.8 / 8.1, 8.1, 0.29));
+    ledgeS(s * 0.8 - 0.17, s * 0.8 + 0.17, 1.27, 8.1);
   }
   // the mason's beasts on either side: a dragon after a goat, a galley making for the harbour light, a bear and a bull
   {
@@ -537,7 +546,7 @@ export function build(scene) {
   }
   weeds.push([-0.5, 8.1, 0.3, 0.8, 't'], [-0.33, 8.1, 0.31, 0.6, 't'], [0.42, 8.1, 0.3, 0.9, 't'], [0.63, 7.72, 0.6, 0.7, 't'], [-0.72, 7.74, 0.6, 0.9, 't'], [0.29, 7.72, 0.6, 0.5, 't'], [-0.95, 8.3, 0.3, 1, 'c'], [0.86, 8.25, 0.3, 0.9, 'c'], [-0.5, 7.55, YG, 0.8, 'c'], [0.68, 7.55, YG, 0.6, 't']);
   // ground-storey holds, the front half
-  k.ledge(-16, 16, 0, 8.95, 'stone', { cp: 0 });
+  k.ledge(-16, 16, 0, 8.6, 'stone', { cp: 0 });
   ledgeS(-6, 6, 0.3, 8.45); ledgeS(-6, 6, 0.6, 8.05); ledgeS(-6, 6, Y1, 7.68); ledgeS(-6, 6, Y1 + 0.12, 7.52); ledgeS(-6, 6, Y1 + 0.3, 7.44);
   for (const sx of [-1, 1]) { const x = sx * 0.85; H(x, Y1 + 0.4, x, Y1 + 4.05, R0 + 0.15); }
   ledgeS(-0.92, 0.92, Y1 + 4.05, R0 + 0.15);
@@ -764,47 +773,47 @@ export function build(scene) {
   for (const y of [YT + 0.5, YT + 0.95]) put(mPaint, ringGeo([[7.11, y], [7.19, y], [7.19, y + 0.045], [7.15, y + 0.06], [7.11, y + 0.045], [7.11, y]], { base: C.iron, chip: 0, plain: true, ...ALL }));
   const tread = (r, y0, y1, col, seed) => put(mTrim, ringGeo([[r, y0], [r, y1 - 0.05], [r - 0.015, y1 - 0.015], [r - 0.05, y1], [r - 0.75, y1]], { base: col, seed, chip: 0.06, ...ALL }));
   put(mTrim, ringGeo([[7.4, YT + 0.004], [6.2, YT + 0.004]], { base: C.honey, seed: 41, chip: 0, step: 0.3, ...ALL }));
-  tread(6.3, YT - 0.2, YT + 0.35, C.cream, 42); tread(5.65, YT + 0.33, YT + 0.7, C.marble, 43); tread(5.05, YT + 0.68, YB0, C.cream, 44);
-  put(mTrim, ringGeo([[4.4, YB0 + 0.01], [0.01, YB0 + 0.01]], { base: C.honey, seed: 45, chip: 0, step: 0.4, ...ALL }));
-  const BW = RBI * 30 * D, BRO = 0.99 * RBI / RB, BH = YB1 - YB0, BSILL = 0.9, BSPR = 4.15;
+  tread(6.75, YT - 0.2, YT + 0.35, C.cream, 42); tread(6.5, YT + 0.33, YT + 0.7, C.marble, 43); tread(6.25, YT + 0.68, YB0, C.cream, 44);
+  put(mTrim, ringGeo([[RBI + 0.1, YB0 + 0.01], [0.01, YB0 + 0.01]], { base: C.honey, seed: 45, chip: 0, step: 0.4, ...ALL }));
+  const BW = RBI * BDEG * D, BRO = 0.99 * RBI / RB, BH = YB1 - YB0, BSILL = 0.9, BSPR = 4.15;
   const bayShape = new THREE.Shape(loop([[-BW / 2, 0], [BW / 2, 0], [BW / 2, BH], [-BW / 2, BH]], 0.15)); bayShape.holes.push(new THREE.Path(archPath(BRO, BSILL, BSPR)));
   const bArch = archGeo([[0.98, 0], [0.98, 0.07], [1.01, 0.09], [1.13, 0.09], [1.17, 0.06], [1.17, 0]], { n: 15, colors: [C.marble, C.green], key: C.rose });
-  for (let b = 0; b < 12; b++) {
-    const phi = 30 * b * D, near = b < 5 || b > 7;
+  for (let b = 0; b < 15; b++) {
+    const phi = BDEG * b * D, near = b < 6 || b > 9;
     put(walls[2], bentShape(bayShape, RBI, RB - RBI, phi, YB0, (x, y) => [x / STOREY + b * 0.41, (y - 0.05) / STOREY]));
     if (!near) continue;
     put(mTrim, bend(bArch.clone().translate(0, YB0 + BSPR, 0), RB, phi));
     put(mTrim, bend(marbleC(rough(new THREE.BoxGeometry(2.14, 0.1, 0.2, 16, 1, 1), { amount: 0.012, seed: b }), C.cream).translate(0, YB0 + BSILL - 0.05, 0), RB, phi));
-    column(phi + 15 * D, RB, YB0, YB1 - 0.02, 0.17, ['spiral', 'plain', 'fluted', 'plain'][b % 4], [0, 3, 1, 4][b % 4], ['lions', 'heads', 'eagle', 'acanthus'][b % 4]);
+    column(phi + BDEG / 2 * D, RB, YB0, YB1 - 0.02, 0.17, ['spiral', 'plain', 'fluted', 'plain'][b % 4], [0, 3, 1, 4][b % 4], ['lions', 'heads', 'eagle', 'acanthus'][b % 4]);
     for (const s of [-1, 1]) put(mTrim, bend(marbleC(block(0.2, 0.14, 0.18, { bevel: 0.03 })).translate(s * 1.03, YB0 + BSPR - 0.07, 0.01), RB, phi));
-    roundel(b % 2 ? 0 : 1, 0.2, RB, phi + 7.8 * D, YB0 + BSPR + 1.1); roundel(b % 2 ? 3 : 5, 0.2, RB, phi - 7.8 * D, YB0 + BSPR + 1.1);
+    roundel(b % 2 ? 0 : 1, 0.2, RB, phi + 6.24 * D, YB0 + BSPR + 1.1); roundel(b % 2 ? 3 : 5, 0.2, RB, phi - 6.24 * D, YB0 + BSPR + 1.1);
   }
-  for (const a of [0, Math.PI / 2]) { const e = a ? [V(-4.3, YB0 + 4.5, 0), V(4.3, YB0 + 4.5, 0)] : [V(0, YB0 + 4.42, -4.3), V(0, YB0 + 4.42, 2.0)]; put(mWood, beam(e[0], e[1], 0.32, 0.32, C.woodDark, 3)); }
+  for (const a of [0, Math.PI / 2]) { const e = a ? [V(-RBI, YB0 + 4.5, 0), V(RBI, YB0 + 4.5, 0)] : [V(0, YB0 + 4.42, -RBI), V(0, YB0 + 4.42, 3.2)]; put(mWood, beam(e[0], e[1], 0.32, 0.32, C.woodDark, 3)); }
   put(mTrim, ringGeo([[RB, YB1 - 0.04], [RB + 0.07, YB1], [RB + 0.1, YB1 + 0.08], [RB + 0.12, YB1 + 0.14], [RB + 0.18, YB1 + 0.2], [RB + 0.24, YB1 + 0.23], [RB + 0.27, YB1 + 0.3], [RB + 0.27, YB2 - 0.02], [RB + 0.25, YB2], [0.01, YB2]], { seed: 46, step: 0.1, ...ALL }));
   put(mWood, ringGeo([[0.01, YB1 - 0.06], [RBI + 0.02, YB1 - 0.06]], { base: C.wood, chip: 0, plain: true, step: 0.4, ...ALL, uv: (s, y) => [s / 1.4, y] }));
   onRing('egg', RB + 0.11, YB1 + 0.13, 0.24);
-  for (let i = -5; i <= 5; i++) { const a = (i * 7.5 + 3.75) * D; if (Math.abs(i * 7.5 + 3.75) % 30 > 22 || Math.abs(i * 7.5 + 3.75) % 30 < 8) put(mTrim, at(marbleC(i % 2 ? lionHead(0.24) : manHead(0.24)), a, RB + 0.06, YB1 - 0.15)); }
+  for (let i = -5; i <= 5; i++) { const q = i * 6 + 3, a = q * D; if (Math.abs(q) % BDEG > 17.6 || Math.abs(q) % BDEG < 6.4) put(mTrim, at(marbleC(i % 2 ? lionHead(0.24) : manHead(0.24)), a, RB + 0.06, YB1 - 0.15)); }
   onRing('baluster', RB, YB2, 0.5, { sy: 0.97 }, Math.PI);
   for (let i = -4; i <= 4; i++) { const [x, z] = onR(i * 22.5 * D, RB); many('finial', { x, y: YB2 + 0.97, z }); }
   for (const y of [YB2 + 0.5, YB2 + 0.92]) put(mPaint, ringGeo([[RB - 0.04, y], [RB + 0.04, y], [RB + 0.04, y + 0.035], [RB, y + 0.05], [RB - 0.04, y + 0.035], [RB - 0.04, y]], { base: C.iron, chip: 0, plain: true, ...ALL }));
   put(mPaint, tint(turned([[0.2, 0], [0.22, 0.1], [0.12, 0.2], [0.075, 0.3], [0.05, 4.4], [0, 4.4]], 14), '#EFE8DA').translate(0, YB2, 0));
   put(mPaint, tint(turned([[0.03, 0], [0.09, 0.03], [0.13, 0.12], [0.09, 0.22], [0.03, 0.25], [0.02, 0.4], [0, 0.55]], 14, 0.9), C.gold).translate(0, YB2 + 4.36, 0));
   { const c = cloth(1.9, 1.25, { nx: 18, waves: 1.1, droop: 0.2 }), m = k.mesh(c.g, toon('#fff', { map: flagTex(), side: THREE.DoubleSide }), tilt); m.position.set(0.06, YB2 + 3.65, 0); m.userData.prop = true; m.frustumCulled = false; flaps.push({ c, y: YB2, ph: 0 }); }
-  weeds.push([-0.75, 6.25, YT + 0.35, 0.8, 't'], [0.6, 5.6, YT + 0.7, 0.7, 't'], [0.85, 7.4, YT, 0.9, 'c'], [-0.42, RB + 0.2, YB2, 0.55, 'c']);
+  weeds.push([-0.75, 6.7, YT + 0.35, 0.8, 't'], [0.6, 6.45, YT + 0.7, 0.7, 't'], [0.85, 7.4, YT, 0.9, 'c'], [-0.42, RB + 0.2, YB2, 0.55, 'c']);
   // belfry and terrace holds
   ledgeS(-6, 6, YT + 0.52, 7.19, 'metal'); ledgeS(-6, 6, YT + 0.97, 7.19, 'metal', { cp: 5 });
-  ledgeS(-5, 5, YT + 0.35, 6.3); ledgeS(-4.6, 4.6, YT + 0.7, 5.65); ledgeS(-4.2, 4.2, YB0, 5.05);
+  ledgeS(-5, 5, YT + 0.35, 6.75); ledgeS(-4.8, 4.8, YT + 0.7, 6.5); ledgeS(-4.6, 4.6, YB0, 6.25);
   for (const b of [-1, 0, 1]) {
-    const sc = RB * 30 * b * D;
+    const sc = RB * BDEG * b * D;
     ledgeS(sc - 1.05, sc + 1.05, YB0 + BSILL, RB + 0.1);
     for (const sx of [-1, 1]) { const ph2 = (sc + sx * 1.0) / RB; vertical(ph2, RB + 0.02, YB0 + BSILL + 0.05, YB0 + BSPR); }
     arcS(sc, YB0 + BSPR, 1.05, RB + 0.06);
   }
-  for (const a of [-45, -15, 15, 45]) vertical(a * D, RB + 0.17, YB0 + 0.05, YB1 - 0.05);
+  for (const a of [-36, -12, 12, 36]) vertical(a * D, RB + 0.17, YB0 + 0.05, YB1 - 0.05);
   ledgeS(-4, 4, YB1 + 0.1, RB + 0.1); ledgeS(-4, 4, YB2, RB + 0.27); ledgeS(-4, 4, YB2 + 0.52, RB + 0.04, 'metal');
   const [fa, fb] = [P(-0.9, TOP), P(0.9, TOP)];
   const finish = k.hold(fa[0], fa[1], fb[0], fb[1], RB + 0.04, 'metal', { kind: 'finish' });
-  SOL(-6, 6, YT, YT + 0.35, 6.3); SOL(-5.5, 5.5, YT + 0.35, YT + 0.7, 5.65); SOL(-5, 5, YT + 0.7, YB0, 5.05);
+  SOL(-6, 6, YT, YT + 0.35, 6.75); SOL(-5.5, 5.5, YT + 0.35, YT + 0.7, 6.5); SOL(-5, 5, YT + 0.7, YB0, 6.25);
   SOL(-4.5, 4.5, YB0, YB1, RB + 0.17); SOL(-4.5, 4.5, YB1, YB2, RB + 0.27); SOL(-4.5, 4.5, YB2, YB2 + 1, RB + 0.05);
 
   // ---------- the seven bells: L'Assunta swings in the front opening on its own clock, the others hang plumb and answer the climber ----------
@@ -819,9 +828,9 @@ export function build(scene) {
   };
   const [bpx, bpy] = P(0, YB0 + 4.15);
   const bellMv = k.mover(bpx, bpy, bellAng);
-  { const g = new THREE.Group(); g.position.z = 3.0; bellMv.group.add(g); hangBell(g, 0, 1.45, 1.42); k.mesh(wheel(0.62), mPaint, g).position.set(0, 0, -0.32); }
-  [[-30, 0.95, 1.0], [30, 1.05, 1.08], [-62, 0.85, 0.9], [62, 1.0, 1.02], [150, 1.1, 1.1], [-150, 0.9, 0.95]].forEach(([a, w, h], i) => {
-    const g = new THREE.Group(), [x, z] = onR(a * D, 3.45);
+  { const g = new THREE.Group(); g.position.z = 4.2; bellMv.group.add(g); hangBell(g, 0, 1.45, 1.42); k.mesh(wheel(0.62), mPaint, g).position.set(0, 0, -0.32); }
+  [[-24, 0.95, 1.0], [24, 1.05, 1.08], [-48, 0.85, 0.9], [48, 1.0, 1.02], [150, 1.1, 1.1], [-150, 0.9, 0.95]].forEach(([a, w, h], i) => {
+    const g = new THREE.Group(), [x, z] = onR(a * D, 4.6);
     g.position.set(x, YB0 + 4.25, z); g.rotation.set(0, 0, LEAN); tilt.add(g); g.userData.prop = true; hangBell(g, i + 1, w, h);
     bells.push({ g, x: P(x, YB0 + 3)[0], a: 0, v: 0, note: [50, 52, 55, 57, 59, 62][i] });
   });
@@ -1009,7 +1018,7 @@ export function build(scene) {
     crowd.push(place(join(st), 21.5, 0, -7.5, { ry: -0.45 }), place(person({ shirt: W, legs: '#3B3F58', shorts: false, hair: '#8C8C8C', hands: [[-0.3, 1.02, 0.4], [0.3, 1.02, 0.4]] }), 21.7, 0, -8.6, { ry: -0.45 }));
     const m = k.mesh(join(crowd), mPaint); m.userData.prop = true;
     // one of them waves from the terrace when you get there
-    const pal = k.mesh(person({ shirt: '#F2C14E', legs: '#3D5A80', hat: '#F6F1E6', hair: '#3A2A20', hands: [[-0.5, 1.98, 0.1], [0.24, 1.08, 0.36]] }), mPaint, tilt), [px, pz] = onR(-46 * D, 6.72); pal.position.set(px, YT, pz); pal.rotation.y = -0.35; pal.userData.prop = true;
+    const pal = k.mesh(person({ shirt: '#F2C14E', legs: '#3D5A80', hat: '#F6F1E6', hair: '#3A2A20', hands: [[-0.5, 1.98, 0.1], [0.24, 1.08, 0.36]] }), mPaint, tilt), [px, pz] = onR(-46 * D, 6.96); pal.position.set(px, YT, pz); pal.rotation.y = -0.35; pal.userData.prop = true;
     const star = plate(Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r = i % 2 ? 0.16 : i % 4 ? 0.3 : 0.62; return [Math.sin(a) * r, Math.cos(a) * r]; }), 0.02, { bevel: 0 }), flash = new THREE.Mesh(star, new THREE.MeshBasicMaterial({ color: '#FFFFFF', fog: false })); flash.userData.prop = true; flash.visible = false; root.add(flash);
     const cams = [[-11.75, 1.6, -4.7], [17.7, 1.6, -6.1], [12.75, 1.6, -5]]; let shot = 0, on = 0;
     spin.push((t, dt, rig) => {
