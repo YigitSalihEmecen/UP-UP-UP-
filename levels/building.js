@@ -17,6 +17,9 @@ const V3 = THREE.Vector3, TAU = Math.PI * 2, { lerp, clamp, smoothstep } = THREE
 
 // ---------- shapes this street needs ----------
 const cache = {};
+// the two hard passages in metres. Every number is rated: five centimetres change the difficulty, so rate again after moving one
+const CRUX1 = { key: [1.95, 16.08], hooks: [[1.35, 15.42]], goal: [1.6, 17.94] };
+const CRUX2 = { key: [4.95, 25.69], hooks: [[4.04, 25.32]], loose: [4.69, 26.42], goal: [4.8, 27.74] };
 const memo = (key, make) => (cache[key] ??= make());
 const blk = (w, h, d, bevel = 0.015, wear = 0, seed = 1) => memo(`b${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${bevel},${wear},${seed}`, () => (wear || bevel > 0.012 ? block(w, h, d, { bevel, wear, seed }) : new THREE.BoxGeometry(w, h, d)));
 const run = (name, profile, len, o) => memo(`m${name}${len.toFixed(2)}${o?.seed ?? ''}`, () => moulding(profile, len, o));
@@ -189,7 +192,7 @@ export function build(scene) {
   const inView = (rig, y) => !rig || Math.abs(rig.pos.y - y) < 9;
 
   // painted on the brickwork: [x, y, width, length] streaks, cracks, holes in the wall for windows
-  const stains = [], cracks = [], openings = [], shopOpenings = [], panes = [], shields = [], potSpots = [], drips = [], swinging = [], plants = [], flowers = [];
+  const stains = [], chalk = [], runs = [], cracks = [], openings = [], shopOpenings = [], panes = [], shields = [], potSpots = [], drips = [], swinging = [], plants = [], flowers = [];
   const plant = (x, y, z, s, kind = Math.floor(rand() * 3)) => plants.push({ x, y, z, s, ry: rand() * 6, kind });
   const flower = (x, y, z, s, color) => flowers.push({ x, y, z, s, ry: rand() * 6, color });
   const pot = (x, y, z, s = 1, kind) => { D(potGeo, x, y, z, pick(['#ffffff', '#ffffff', '#FFE3C2']), { s }); kind === 'snake' ? D(snake, x, y + 0.18 * s, z, null, { s }) : plant(x, y + 0.34 * s, z, 0.42 * s, kind); };
@@ -242,6 +245,10 @@ export function build(scene) {
       for (let i = 0; i <= n; i++) { const key = i === 0 || i === n || i * 2 === n; S(blk(key ? 0.12 : 0.085, key ? 0.23 : 0.19, key ? 0.1 : 0.05, 0.012), x - w / 2 + 0.05 + (w - 0.1) * i / n, y - 0.17, 0.02, key ? weatherTone() : i % 2 ? '#C9573D' : '#D9634A'); }
       trim('cap', x - w / 2 - 0.04, x + w / 2 + 0.04, y);
     },
+    flush(x, y, w) { // splayed jack arch laid flush with the wall
+      const n = Math.round(w / 0.17) | 1, b = w / n;
+      for (let i = 0; i < n; i++) { const t = (i - (n - 1) / 2) * b, key = i * 2 === n - 1, sk = t * 0.24; S(plate([[t - b / 2 + 0.006, 0], [t + b / 2 - 0.006, 0], [t + b / 2 + sk, key ? 0.29 : 0.25], [t - b / 2 + sk, key ? 0.29 : 0.25]], 0.05, { bevel: 0.008 }), x, y - 0.24, key ? 0.002 : -0.004, key || !i || i === n - 1 ? weatherTone() : i % 2 ? '#C9573D' : '#D9634A'); }
+    },
     gable(x, y, w) { // French doors: entablature with a low pediment set back on top of it
       trim('cap', x - w / 2, x + w / 2, y); stone(x - w / 2 + 0.06, x + w / 2 - 0.06, y - 0.27, y - 0.17, 0, 0.06);
       S(plate([[-w / 2 + 0.04, 0], [w / 2 - 0.04, 0], [0, 0.3]], 0.07, { bevel: 0.02, holes: [[[-w / 2 + 0.3, 0.06], [w / 2 - 0.3, 0.06], [0, 0.22]]] }), x, y - 0.01, 0.02, weatherTone());
@@ -258,8 +265,8 @@ export function build(scene) {
     }
     const head = o.head ?? (o.small ? 'soldier' : 'jack'), frame = o.frame ?? PAL.frame, trimCol = c => ({ layer: 'solid', bevel: 0.01, body: false, ...c });
     HEADS[head](bx0, ledge, W + 0.24 + (head === 'arch' ? 0.1 : 0));
-    k.solidBox(x1 - 0.18, x2 + 0.18, ledge - 0.18, ledge, 0.15);
-    if (!o.boarded) hold(x1 - 0.12, x2 + 0.12, ledge, 0.15, 'stone');
+    if (head !== 'flush') k.solidBox(x1 - 0.18, x2 + 0.18, ledge - 0.18, ledge, 0.15);
+    if (!o.boarded && head !== 'flush') hold(x1 - 0.12, x2 + 0.12, ledge, 0.15, 'stone');
 
     if (o.boarded) {
       bx(x1 - 0.06, x2 + 0.06, sy - 0.04, top + 0.04, -0.06, 0.01, '#5A3F30', { bevel: 0.01 });
@@ -316,7 +323,7 @@ export function build(scene) {
       for (const s of [-1, 1]) D(ring(0.09, 0.014, 18), bx0 + s * 0.1, sy + 0.8, 0.17, PAL.metal);
     }
     if (o.juliet) {
-      const y = sy + 1.0, a = x1 - 0.1, b = x2 + 0.1;
+      const y = sy + 0.7, a = x1 - 0.1, b = x2 + 0.1;
       S(cyl(0.032, 1), (a + b) / 2, y - 0.032, 0.33, PAL.metal, { rz: Math.PI / 2, sy: b - a + 0.06 });
       bx(a, b, sy + 0.05, sy + 0.09, 0.27, 0.32, PAL.metal, { bevel: 0.01, body: false });
       for (let i = 0, n = 9; i <= n; i++) { const x = lerp(a, b, i / n); tube([[x, sy + 0.06, 0.29], [x, sy + 0.22, 0.4], [x, sy + 0.45, 0.38], [x, y - 0.04, 0.33]], 0.013, PAL.metal, 'decor', 6); }
@@ -327,7 +334,7 @@ export function build(scene) {
     }
     if (o.awning) awningAt(bx0, top + 0.08, W + 0.3, o.awning);
     if (o.ac) acUnit(bx0 + (o.acOff ?? 0), sy, x1, x2);
-    if (o.small) vent(bx0, y0 + 0.75, 0.45, 0.3);
+    if (o.small) vent(bx0, y0 + 0.75, 0.45, o.ventH ?? 0.3);
     if (o.plantPot) { pot(bx0 + 0.35, sy, 0.1, 1, 0); flower(bx0 + 0.3, sy + 0.44, 0.2, 0.12, '#FF5C8A'); flower(bx0 + 0.43, sy + 0.36, 0.22, 0.1, '#FFFFFF'); potSpots.push([bx0 + 0.35, sy + 0.1]); }
     return { x: bx0, sy, top, W, mid };
   }
@@ -401,6 +408,21 @@ export function build(scene) {
     for (const s of [-1, 1]) bolt(x + s * w * 0.42, y - 0.25, 0.024, PAL.zinc, 0.016);
     stains.push([x - 0.06, y - 0.3, 0.12, 0.35 + rand() * 0.4, 'rust']);
     return hold(x - w / 2 + 0.02, x + w / 2 - 0.02, y, z, mat);
+  }
+
+  // the holds that matter in the hard passages: a bleached brick pushed out of the wall, rubbed white
+  const keyBrick = memo('keyBrick', () => { const c = new THREE.Color(), g = join([place(block(0.34, 0.15, 0.24, { bevel: 0.02, wear: 0.018, seed: 4, cell: 0.08 }), 0, -0.075, 0.08)]); return paint(g, (x, y, z) => c.set(fbm(x * 9 + 4, z * 9 + y * 5) + (y > -0.03 ? 0.22 : 0) > 0.56 ? '#FFFFFF' : '#FFC38F')); });
+  function proudBrick(x, y) {
+    S(keyBrick, x, y, 0); S(blk(0.42, 0.22, 0.02, 0.004), x, y - 0.075, 0, '#8E3B2C');
+    chalk.push([x, y]);
+    return hold(x - 0.15, x + 0.15, y, 0.2, 'stone');
+  }
+  // a plain iron hook left over from an older sign
+  function hook(x, y) {
+    bx(x - 0.07, x + 0.07, y - 0.2, y + 0.04, 0, 0.025, PAL.iron, { bevel: 0.008 }); for (const dy of [-0.15, 0]) bolt(x, y + dy - 0.01, 0.027, PAL.zinc, 0.013);
+    bx(x - 0.11, x + 0.11, y - 0.05, y, 0, 0.17, PAL.iron, { bevel: 0.016 });
+    stains.push([x - 0.05, y - 0.2, 0.1, 0.45, 'rust']);
+    return hold(x - 0.09, x + 0.09, y, 0.17, 'metal');
   }
 
   function looseLedge(x1, x2, y, z) {
@@ -810,24 +832,33 @@ export function build(scene) {
   // =========================================================
   // FLOORS 4–5 — MEDIUM: sparser rhythm, crumbling sills, a broken pipe
   // =========================================================
-  windowAt(-6, F(4), { juliet: true, dress: 'left', curtain: '#FFFFFF', inside: 'frame', head: 'soldier' });
-  windowAt(-3, F(4), { small: true, dress: 'shade' });
-  windowAt(0, F(4), { loose: true, dress: 'pair', curtain: '#FFFFFF', inside: 'hang', head: 'soldier', lit: false });
-  const shy = [windowAt(3, F(4), { small: true, dress: 'none', lit: true })];
-  windowAt(6, F(4), { ac: true, shutters: '#2B5CE6', dress: 'shade', head: 'soldier' });
+  windowAt(-6, F(4), { juliet: true, dress: 'left', curtain: '#FFFFFF', inside: 'frame', head: 'flush' });
+  windowAt(-3, F(4), { small: true, dress: 'shade', head: 'flush' });
+  windowAt(0, F(4), { loose: true, dress: 'pair', curtain: '#FFFFFF', inside: 'hang', head: 'flush', lit: false });
+  const shy = [windowAt(3, F(4), { small: true, dress: 'none', lit: true, head: 'flush' })];
+  windowAt(6, F(4), { ac: true, shutters: '#2B5CE6', dress: 'shade', head: 'flush' });
   windowAt(-6, F(5), { loose: true, dress: 'blind', head: 'soldier' });
-  shy.push(windowAt(-3, F(5), { small: true, dress: 'none', lit: true }));
+  shy.push(windowAt(-3, F(5), { small: true, ventH: 0.2, dress: 'none', lit: true }));
   const telly = windowAt(0, F(5), { ac: true, dress: 'none', inside: 'none', head: 'soldier', lit: false, wall: '#2A3A86' });
-  windowAt(3, F(5), { small: true, dress: 'pair', curtain: '#FF8FB1' });
+  windowAt(3, F(5), { small: true, ventH: 0.2, dress: 'pair', curtain: '#FF8FB1' });
   windowAt(6, F(5), { boarded: true, head: 'soldier' });
-  pipe(-7.4, F(4) + 0.2, F(4) + 2.3, [F(4) + 0.5, F(4) + 1.8]);
-  broken(-7.4, F(4) + 2.38, '#8A5A48');
+  pipe(-7.4, F(4) + 0.2, F(4) + 1.5, [F(4) + 0.5, F(4) + 1.2]);
+  broken(-7.4, F(4) + 1.58, '#8A5A48');
   pipe(-7.4, F(5) + 0.9, F(9) - 0.2, [F(5) + 1.2, F(5) + 2.5]);
   for (const [a, b] of [[-8, -5.4], [-3.9, -1.3], [0.9, 3.6], [5.2, 8]]) band(F(4) + 0.25, a, b, true, false);
-  for (const [a, b] of [[-7.2, -4.4], [-2.4, 0.6], [2.2, 4.9]]) band(F(5) + 0.25, a, b, true, false);
-  anchor(-0.4, F(4) + 0.2); anchor(6.3, F(5) + 0.2);
-  looseLedge(1.4, 1.8, F(5) + 1.0, 0.16);
-  smallLedge(4.6, F(4) + 2.1, 0.25, 0.25, 'metal');
+  anchor(-0.4, F(4) + 0.2);
+  // hard passage 1: from the belt course up the bare brick under the painted hotel sign to the date stone
+  proudBrick(...CRUX1.key); for (const p of CRUX1.hooks) hook(...p);
+  { // the date stone: a carved panel on a sill with two consoles
+    const [x, y] = CRUX1.goal, W = 1.0;
+    stone(x - W / 2, x + W / 2, y - 0.12, y, -0.05, 0.3, { bevel: 0.03 }); hold(x - W / 2 + 0.06, x + W / 2 - 0.06, y, 0.3, 'stone');
+    for (const s of [-1, 1]) S(consoleGeo(0.2, 0.22, 0.12), x + s * 0.34, y - 0.115, 0, weatherTone());
+    stone(x - 0.42, x + 0.42, y, y + 0.72, -0.02, 0.045, { bevel: 0.015 });
+    const t = mesh(new THREE.PlaneGeometry(0.72, 0.56), x, y + 0.36, 0.05, toon('#fff', { map: canvasTex(288, 224, (g, w, h) => { g.fillStyle = '#E7DCC0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#7A6A50'; g.lineWidth = 7; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#5C4A3C'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `46px ${FONT}`; g.fillText('ANNO', w / 2, 72); g.font = `84px ${FONT}`; g.fillText('1904', w / 2, 146); }) }));
+    t.castShadow = false;
+    trim('cap', x - 0.5, x + 0.5, y + 0.9); hold(x - 0.44, x + 0.44, y + 0.9, 0.15, 'stone');
+    stains.push([x - 0.44, y - 0.12, 0.2, 0.5], [x + 0.22, y - 0.12, 0.2, 0.4]);
+  }
   cable(-7.3, F(5) + 2.75, -4.5, F(5) + 2.65, 0.32);
   // junction box + conduit feeding the fire escape lamp
   bx(5.2, 5.6, F(5) + 0.68, F(5) + 0.98, 0, 0.18, PAL.zinc, { bevel: 0.025 }); bx(5.25, 5.55, F(5) + 0.73, F(5) + 0.91, 0.17, 0.195, '#D5D9DE', { bevel: 0.01 });
@@ -895,7 +926,7 @@ export function build(scene) {
   windowAt(-6, F(8), { bricked: true });
   { // roof-landing door
     const y = F(7), red = '#B93A3A', dark = '#8E2C2E';
-    for (const [a, b, c, d] of [[5.36, 5.48, 0, 2.36], [6.52, 6.64, 0, 2.36], [5.36, 6.64, 2.26, 2.36]]) bx(a, b, y + c, y + d, 0, 0.085, '#6A7496', { bevel: 0.016, body: false }); bx(5.46, 6.54, y + 0.02, y + 2.28, 0, 0.03, red, { bevel: 0.012 });
+    for (const [a, b, c, d] of [[5.36, 5.48, 0, 2.36], [6.52, 6.64, 0, 2.36], [5.36, 6.64, 2.26, 2.36]]) bx(a, b, y + c, y + d, 0, 0.034, '#6A7496', { bevel: 0.016, body: false }); bx(5.46, 6.54, y + 0.02, y + 2.28, 0, 0.03, red, { bevel: 0.012 });
     for (const [a, b] of [[0.14, 0.86], [1.0, 1.36]]) bx(5.6, 6.4, y + a, y + b, 0.03, 0.047, dark, { bevel: 0.012 });
     bx(5.75, 6.25, y + 1.5, y + 2.06, 0.03, 0.047, '#2C419C', { bevel: 0.006 }); for (const s of [-0.125, 0, 0.125]) D(blk(0.014, 0.54, 0.02, 0.003), 6 + s, y + 1.78, 0.055, '#C9CCD2'); for (const s of [-0.14, 0, 0.14]) D(blk(0.48, 0.014, 0.02, 0.003), 6, y + 1.78 + s, 0.055, '#C9CCD2');
     trim('course', 5.32, 6.68, y + 2.48);
@@ -903,25 +934,27 @@ export function build(scene) {
     D(turned([[0, 0.02], [0.11, 0], [0.12, -0.04], [0.05, -0.07], [0, -0.07]], 14), 6, y + 2.44, 0.2, PAL.metal); R(ball(10), 6, y + 2.36, 0.2, '#FFF3B0', { s: 0.09 });
   }
   { const y1 = F(7) + 1.2, y2 = ROOF - 0.5; S(cyl(0.035, 1, 12), 3.6, (y1 + y2) / 2, 0.055, PAL.acDark, { sy: y2 - y1 }); for (let y = y1 + 0.6; y < y2; y += 1.4) S(cyl(0.046, 0.1, 12), 3.6, y, 0.055, PAL.zinc); }
-  for (const y of [25.05, 26.25, 28.65]) smallLedge(3.6, y, 0.16, 0.2, 'metal');
-  looseLedge(3.25, 3.65, 27.45, 0.16);
-  vent(4.8, 25.65, 0.5, 0.35);
-  vent(4.85, 28.05, 0.45, 0.35);
-  anchor(4.8, 29.25);
-  for (const x of [-4.5, -1.5, 1.6, 7.2]) anchor(x, F(8) - 0.05);
-  for (const y of [26.85, 27.75]) { // the arms that held the old signboard
-    const x = y < 27 ? 4.85 : 6.55;
-    bx(x - 0.07, x + 0.07, y - 0.62, y + 0.0, 0, 0.03, PAL.metal, { bevel: 0.01 });
-    bx(x - 0.03, x + 0.03, y - 0.06, y - 0.005, 0, 0.7, PAL.metal, { bevel: 0.01 });
-    bx(x - 0.13, x + 0.13, y - 0.075, y, 0.61, 0.7, PAL.metal, { bevel: 0.02 });
-    S(outward(plate([[0, -0.55], [0.04, -0.55], ...spline([[0.16, -0.44], [0.24, -0.3], [0.36, -0.18], [0.56, -0.1]], 10), [0.56, -0.05], ...spline([[0.34, -0.11], [0.2, -0.24], [0.12, -0.38]], 8), [0, -0.45]], 0.035, { bevel: 0.006 })), x, y, 0, PAL.metal);
-    const link = ring(0.028, 0.008, 10), chain = mesh(memo('chain', () => join([0, 1, 2, 3, 4].map(i => place(link, 0, -0.03 - i * 0.045, 0, { ry: i % 2 * Math.PI / 2 })))), x, y - 0.075, 0.655, toon(PAL.zinc)); swinging.push([chain, 0.3, y, y]);
-    hold(x - 0.13, x + 0.13, y, 0.7, 'metal');
-    stains.push([x - 0.06, y - 0.6, 0.12, 0.8, 'rust']);
+  smallLedge(3.6, 28.65, 0.16, 0.2, 'metal');
+  smallLedge(4.8, 28.95, 0.2, 0.3, 'metal');
+  for (const x of [-4.5, -1.5, 1.6, 7.2]) anchor(x, F(8) + 0.6);
+  for (const x of [-4.5, -1.5, 1.35]) anchor(x, F(7) - 0.62);
+  { // washing line from the left windows to the fire escape: the way across for whoever came up on that side
+    const a = [-2.2, F(7) + 0.38], b = [1.95, F(7) + 0.72], drop = 0.26, on = x => { const t = (x - a[0]) / (b[0] - a[0]); return lerp(a[1], b[1], t) - 4 * drop * t * (1 - t) - 0.03; };
+    cable(...a, ...b, drop, 0.2);
+    for (const [kind, x, c, s] of [['towel', -1.62, '#FFE14D', 0.8], ['sock', -1.05, '#FFFFFF', 1], ['sock', -0.86, '#FFFFFF', 1], ['tee', -0.3, '#FF8FB1', 0.85], ['pants', 0.5, '#4C6FE0', 0.8], ['towel', 1.3, '#FFFFFF', 0.8]]) hang(kind, x, on(x), 0.2, c, { s });
   }
-  smallLedge(-1.2, 24.4, 0.2, 0.25, 'metal');
-  smallLedge(-3.4, 25.3, 0.2, 0.25, 'metal');
-  smallLedge(0.6, 26.0, 0.2, 0.25, 'metal');
+  // hard passage 2: the freshly painted sign, up to the sign painter's plank
+  proudBrick(...CRUX2.key); for (const p of CRUX2.hooks) hook(...p);
+  looseLedge(CRUX2.loose[0] - 0.2, CRUX2.loose[0] + 0.2, CRUX2.loose[1], 0.2).back = 6;
+  {
+    const [x, y] = CRUX2.goal, L = 1.9, tin = memo('tin', () => turned([[0, 0], [0.1, 0], [0.1, 0.19], [0.108, 0.2], [0.1, 0.21], [0.085, 0.2], [0.085, 0.16], [0, 0.16]], 18));
+    S(blk(L, 0.07, 0.34, 0.012, 0.008, 2), x, y - 0.035, 0.2, '#D9AE74'); hold(x - L / 2 + 0.06, x + L / 2 - 0.06, y, 0.37, 'wood'); k.solidBox(x - L / 2, x + L / 2, y - 0.07, y, 0.37);
+    for (const s of [-1, 1]) { const q = x + s * (L / 2 - 0.16); S(blk(0.06, 0.05, 0.42, 0.01), q, y - 0.085, 0.2, '#A97C48'); for (const z of [0.05, 0.35]) rod([q, y - 0.08, z], [q, ROOF - 0.35, 0.26], 0.014, '#F6E7C4', 'decor'); }
+    rod([x - L / 2 + 0.1, y + 0.5, 0.35], [x + L / 2 - 0.1, y + 0.5, 0.35], 0.03, '#C99A62'); hold(x - L / 2 + 0.2, x + L / 2 - 0.2, y + 0.53, 0.38, 'wood');
+    for (const [dx, c] of [[-0.62, '#3D5AFE'], [-0.36, '#F6EFE0'], [0.58, '#C94F3A']]) { D(tin, x + dx, y, 0.17, '#C9CCD2'); D(cyl(0.084, 0.02, 16), x + dx, y + 0.17, 0.17, c); D(blk(0.05, 0.13, 0.012, 0.005), x + dx + 0.03, y + 0.13, 0.272, c); }
+    rod([x + 0.3, y + 0.02, 0.18], [x + 0.02, y + 0.03, 0.3], 0.014, '#C99A62', 'decor'); D(blk(0.09, 0.035, 0.06, 0.01), x - 0.02, y + 0.03, 0.31, '#3D5AFE');
+    runs.push([x - 0.7, y - 0.07, 0.5, 1.15, '61,90,254'], [x + 0.45, y - 0.07, 0.3, 0.7, '246,239,224']);
+  }
   smallLedge(-0.4, 28.4, 0.2, 0.25, 'metal');
   looseLedge(-3.0, -2.6, 27.5, 0.16);
   cable(-4.6, ROOF - 0.9, 1.2, ROOF - 0.75, 0.55, 0.1);
@@ -1013,6 +1046,14 @@ export function build(scene) {
       g.beginPath(); g.moveTo(70, m + 82); g.quadraticCurveTo(420, m + 60, 700, m + 78); g.quadraticCurveTo(860, m + 88, 950, m + 66); g.quadraticCurveTo(860, m + 104, 690, m + 92); g.quadraticCurveTo(420, m + 76, 70, m + 82); g.fill();
       g.font = `54px ${FONT}`; g.fillText('ICE COLD  ·  5¢  ·  ICE COLD', 512, m + 138);
     }
+    const inn = document.createElement('canvas'), HX1 = BX1 + 0.55, HX2 = BX2 - 0.45, HY1 = F(5) - 0.42, HY2 = F(5) + 0.5; inn.width = (HX2 - HX1) * PX; inn.height = (HY2 - HY1) * PX;
+    {
+      const g = inn.getContext('2d'), w = inn.width, h = inn.height;
+      g.fillStyle = '#23665C'; g.fillRect(0, 0, w, h); g.fillStyle = '#F6E7C4'; g.fillRect(0, 7, w, 4); g.fillRect(0, h - 11, w, 4);
+      g.textBaseline = 'middle'; g.textAlign = 'center'; g.font = `54px ${FONT}`;
+      for (const [t, x, c] of [['HOTEL PALOMA', -4.85, '#FFD35C'], ['COOL ROOMS', 0.1, '#F6E7C4'], ['ROOF GARDEN', 4.95, '#F6E7C4']]) { g.fillStyle = '#123F3A'; g.fillText(t, (x - HX1) * PX + 4, h / 2 + 8); g.fillStyle = c; g.fillText(t, (x - HX1) * PX, h / 2 + 4); }
+    }
+    const signs = [[ad, MX1, MX2, MY1, MY2, '#8E2C2E'], [inn, HX1, HX2, HY1, HY2, '#123F3A']];
     const map = canvasTex(W, H, g => {
       const r = rng(5), rows = Math.ceil(H / bh), cols = Math.ceil(W / bw), c = new THREE.Color(), base = ['#E06A4C', '#E3714F', '#DC6547', '#E57553'], COURSES = [F(1) + 2.24, F(2) + 2.24, F(6) + 2.24];
       g.fillStyle = PAL.mortar; g.fillRect(0, 0, W, H);
@@ -1025,9 +1066,10 @@ export function build(scene) {
           c.set(patch ? (q > 0.5 ? '#F2916A' : '#EC855F') : COURSES.some(v => Math.abs(y - v) < BH * 0.99) ? (Math.abs(col + row) % 2 ? '#A94A36' : '#B8543D') : q > 0.975 ? '#B24C36' : q > 0.95 ? '#EE8862' : base[Math.floor(q * 13) % 4]);
           c.multiplyScalar(1 - 0.09 * Math.max(0, Math.round(soot * 5) / 5) - (y > ROOF - 1.0 ? 0.05 : 0));
           g.fillStyle = '#' + c.getHexString(); g.fillRect(px + 1.4, py + 1.4, w - 2.8, bh - 2.8);
-          if (y > MY1 && x > MX1 && x < MX2) { // the sign has flaked off brick by brick
+          const sign = signs.find(q => x > q[1] && x < q[2] && y > q[3] && y < q[4]);
+          if (sign) { // the sign has flaked off brick by brick
             const wear = fbm(x / 1.5 + 11, y / 1.1 + 4) * 0.5 + r();
-            if (wear < 1.13) { const sx = px - X(MX1), sy = py - Y(MY2), a = Math.max(0, sx), cut = wear > 1.02 ? 0.3 + r() * 0.5 : 1, ww = Math.min(w * cut + Math.min(0, sx), aw - a); if (sy >= 0 && sy + bh < ah && ww > 1) { g.globalAlpha = 0.95; g.drawImage(ad, a, sy, ww, bh, a + X(MX1), py, ww, bh); g.globalAlpha = 0.3; g.fillStyle = '#8E2C2E'; g.fillRect(px, py + bh - 1.2, w, 2.4); g.fillRect(px + w - 1.2, py, 2.4, bh); g.globalAlpha = 1; } }
+            if (wear < 1.13) { const [art, sx1, , , sy2, line] = sign, sx = px - X(sx1), sy = py - Y(sy2), a = Math.max(0, sx), cut = wear > 1.02 ? 0.3 + r() * 0.5 : 1, ww = Math.min(w * cut + Math.min(0, sx), art.width - a); if (sy >= 0 && sy + bh < art.height && ww > 1) { g.globalAlpha = 0.95; g.drawImage(art, a, sy, ww, bh, a + X(sx1), py, ww, bh); g.globalAlpha = 0.3; g.fillStyle = line; g.fillRect(px, py + bh - 1.2, w, 2.4); g.fillRect(px + w - 1.2, py, 2.4, bh); g.globalAlpha = 1; } }
           } else if (r() < 0.0022 && clear(x, y)) { g.fillStyle = '#6E2A22'; g.fillRect(px + 1.4, py + 1, w - 2.8, bh - 2); g.fillStyle = '#4A1C1A'; g.fillRect(px + 1.4, py + 1, w - 2.8, bh * 0.4); }
         }
       }
@@ -1035,6 +1077,9 @@ export function build(scene) {
       for (const [x, y, w, len, kind] of stains) {
         for (const [k2, a] of [[1, 0.17], [0.62, 0.17]]) { g.fillStyle = kind === 'rust' ? `rgba(122,52,20,${a * 1.25})` : `rgba(74,26,30,${a})`; g.beginPath(); g.moveTo(X(x), Y(y)); const n = Math.max(1, Math.round(w / 0.1)); for (let i = 0; i < n; i++) { const xa = x + w * i / n, l = len * k2 * (0.45 + r() * 0.55); g.lineTo(X(xa + w / n * 0.12), Y(y)); g.quadraticCurveTo(X(xa + w / n * 0.2), Y(y - l * 0.6), X(xa + w / n * 0.5), Y(y - l)); g.quadraticCurveTo(X(xa + w / n * 0.8), Y(y - l * 0.6), X(xa + w / n * 0.88), Y(y)); } g.closePath(); g.fill(); }
       }
+      for (const [x, y, w, len, c] of runs) for (let i = 0; i < 6; i++) { const xa = x + w * (i + r() * 0.6) / 6, l = len * (0.3 + r() * 0.7); g.fillStyle = `rgb(${c})`; g.fillRect(X(xa) - 3, Y(y), 6, l * PX); g.beginPath(); g.arc(X(xa), Y(y - l), 5, 0, 7); g.fill(); }
+      // chalk: hands above and below, shoe rubber at the side
+      for (const [x, y] of chalk) for (let i = 0; i < 16; i++) { const u = (r() * 2 - 1) * 0.24; g.strokeStyle = `rgba(255,250,240,${0.3 + r() * 0.3})`; g.lineCap = 'round'; g.lineWidth = 3 + r() * 5; g.beginPath(); g.moveTo(X(x + u), Y(y + 0.04 + r() * 0.12)); g.lineTo(X(x + u * 1.15 + (r() - 0.5) * 0.05), Y(y + 0.12 + r() * 0.16)); g.stroke(); }
       g.lineJoin = g.lineCap = 'round';
       for (const [x, y, dir] of cracks) { let px = x, py = y; for (let i = 0; i < 6; i++) { const nx = px + dir * (i % 2 ? 0.02 : 0.11) * (1 + r() * 0.5), ny = py - (i % 2 ? 0.13 : 0.06) - r() * 0.03; g.strokeStyle = '#2A1512'; g.lineWidth = 5 - i * 0.6; g.beginPath(); g.moveTo(X(px), Y(py)); g.lineTo(X(nx), Y(ny)); g.stroke(); if (i === 2) { g.lineWidth = 2; g.lineTo(X(nx + dir * 0.13), Y(ny + 0.05)); g.stroke(); } px = nx; py = ny; } }
       const grad = g.createLinearGradient(0, H, 0, H - 1.2 * PX); grad.addColorStop(0, 'rgba(70,24,30,0.34)'); grad.addColorStop(1, 'rgba(70,24,30,0)'); g.fillStyle = grad; g.fillRect(0, H - 1.2 * PX, W, 1.2 * PX);
@@ -1199,7 +1244,7 @@ export function build(scene) {
     drops.instanceMatrix.needsUpdate = true;
   });
 
-  flock(k, [[3.3, F(2) + 0.97, 0.14], [3.6, F(2) + 0.97, 0.16], [-2.7, F(4) + 1.35, 0.16], [5.6, ROOF + 0.1, 0.5], [6.1, ROOF + 0.1, 0.6], [-5.2, F(3) - 0.3, 0.12], [-5.5, F(6) + 0.1, 0.12], [-2.1, 4.03, 0.12], [5.4, ROOF + 0.68, -1.5], [5.75, ROOF + 0.68, -1.5]]);
+  flock(k, [[3.3, F(2) + 0.97, 0.14], [3.6, F(2) + 0.97, 0.16], [-2.7, F(4) + 1.35, 0.16], [5.6, ROOF + 0.1, 0.5], [6.1, ROOF + 0.1, 0.6], [-5.2, F(3) - 0.3, 0.12], [-5.5, F(6) + 0.1, 0.12], [-2.1, 4.03, 0.12], [CRUX2.goal[0] + 0.25, CRUX2.goal[1], 0.24], [CRUX1.goal[0] - 0.3, CRUX1.goal[1] + 0.9, 0.08], [5.4, ROOF + 0.68, -1.5], [5.75, ROOF + 0.68, -1.5]]);
 
   // event: someone's flower pot gets knocked off a sill above you
   dropper(k, { spots: () => potSpots, make: () => {
