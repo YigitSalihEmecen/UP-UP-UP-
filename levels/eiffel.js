@@ -193,6 +193,17 @@ const archBay = (() => {
 })();
 // scrolled bracket seen from the side: grows from the wall (z = 0) to 1 out at the top, 1 high, 1 wide
 const consoleGeo = flat([[0, 0], [0.12, 0.02], [0.3, 0.12], [0.34, 0.3], [0.42, 0.48], [0.62, 0.6], [0.88, 0.68], [1, 0.8], [1, 1], [0, 1]], 1).rotateY(-Math.PI / 2);
+// what is bolted to a closed web, top edge at y = 0: a cast lug for hands, a sawn-off beam end for feet
+const lugGeo = join([
+  tint(sheet([[-0.15, -0.36], [0.15, -0.36], [0.2, -0.28], [0.2, 0.03], [0.15, 0.1], [-0.15, 0.1], [-0.2, 0.03], [-0.2, -0.28]], 0.03), '#D9C4B4'),
+  tint(block(0.34, 0.075, 0.17, { bevel: 0.022 }).translate(0, -0.037, 0.085), '#FFE2B0'),
+  ...[-0.1, 0.1].map(x => place(flat([[0, 0], [0.15, 0], [0.13, -0.05], [0.03, -0.22], [0, -0.25]], 0.035).rotateY(-Math.PI / 2), x, -0.06, 0.01)),
+  rivets([[-0.15, -0.27], [0.15, -0.27], [0, -0.3], [-0.15, 0.05], [0.15, 0.05]], 0.017, 0.022),
+]);
+const stubGeo = join([
+  tint(sheet([[-0.2, -0.29], [0.2, -0.29], [0.2, 0.06], [-0.2, 0.06]], 0.03), '#D9C4B4'), rivets([[-0.16, -0.25], [0.16, -0.25], [-0.16, 0.02], [0.16, 0.02]], 0.017, 0.02),
+  tint(flat([[-0.14, 0], [-0.14, -0.05], [-0.025, -0.06], [-0.025, -0.17], [-0.14, -0.18], [-0.14, -0.23], [0.14, -0.23], [0.14, -0.18], [0.025, -0.17], [0.025, -0.06], [0.14, -0.05], [0.14, 0]].reverse(), 0.22).translate(0, 0, 0.11), '#FFE2B0'),
+]);
 const lampGeo = join([
   tint(turned([[0.13, 0], [0.13, 0.05], [0.08, 0.09], [0.07, 0.2], [0.09, 0.23], [0.045, 0.3], [0.035, 1.55], [0.06, 1.6], [0.035, 1.65], [0.09, 1.74], [0.1, 1.77]], 12), C.lamp),
   tint(turned([[0.08, 1.77], [0.15, 1.86], [0.17, 1.98], [0.13, 2.09], [0.06, 2.13]], 14), '#FFE9A8'),
@@ -420,16 +431,52 @@ export function build(scene) {
     for (let i = 0; i < 6; i++) { const p = off(a.clone().lerp(b, 0.08 + rand() * 0.84), n, 0.12, n, 0), l = 0.07 + rand() * 0.16; F.put(dropGeo, p.x, p.y - 0.13 - l, p.z, WET, { sx: 0.045, sy: l, sz: 0.03 }); }
   }
 
+  // three bays closed with one flat riveted web: nothing on it to hold but what is bolted on
+  const PX = 230;
+  function web(A, Bc, ys, out, art) {
+    const P = [], U = [], ix = [], y0 = ys[0], h = ys.at(-1) - y0, edge = y => [A(y).x, Bc(y).x].sort((a, b) => a - b), w = edge(y0)[1] - edge(y0)[0];
+    ys.forEach((y, i) => {
+      const n = faceN(A, Bc, y, out), a = A(y), b = Bc(y);
+      (a.x < b.x ? [a, b] : [b, a]).forEach((p, u) => { p.addScaledVector(n, 0.05); P.push(p.x, p.y, p.z); U.push(u, (y - y0) / h); });
+      if (i) { const b = i * 2; ix.push(b - 2, b - 1, b + 1, b - 2, b + 1, b); }
+    });
+    const map = canvasTex(Math.round(w * PX), Math.round(h * PX), (g, Wd, H) => {
+      const r = rng(Math.round(y0 * 7 + P[0] * 13)), at = (x, y) => { const [l, m] = edge(y); return [(x - l) / (m - l) * Wd, H - (y - y0) / h * H]; }; // level metres to pixels
+      g.fillStyle = '#' + new THREE.Color(iron(y0 + h / 2, 0.02)).getHexString(); g.fillRect(0, 0, Wd, H);
+      const seams = [1 / 3, 2 / 3].map(v => v * H), lines = [[0, 26], [0, H - 26], ...seams.flatMap(v => [[0, v - 14], [0, v + 14]])];
+      for (const v of seams) for (let i = 0; i < 9; i++) { const x = r() * Wd, l = 40 + r() * 170, q = g.createLinearGradient(0, v, 0, v + l); q.addColorStop(0, 'rgba(110,40,12,0.32)'); q.addColorStop(1, 'rgba(110,40,12,0)'); g.fillStyle = q; g.fillRect(x, v, 5 + r() * 14, l); }
+      art(g, at, Wd, H);
+      for (let i = 0; i < 26; i++) { g.fillStyle = r() < 0.5 ? 'rgba(80,28,8,0.12)' : 'rgba(255,235,205,0.13)'; g.beginPath(); const x = r() * Wd, y = r() * H, q = 12 + r() * 46; for (let k = 0; k < 9; k++) { const a = k / 9 * 6.283, m = 0.5 + r() * 0.7; g.lineTo(x + Math.cos(a) * q * 1.4 * m, y + Math.sin(a) * q * m); } g.fill(); }
+      g.fillStyle = 'rgba(50,16,4,0.4)'; for (const v of seams) g.fillRect(0, v - 1.5, Wd, 3);
+      const rivet = (x, y) => { g.fillStyle = 'rgba(40,10,0,0.45)'; g.beginPath(); g.arc(x + 1, y + 2.4, 4.6, 0, 7); g.fill(); g.fillStyle = 'rgba(255,238,215,0.75)'; g.beginPath(); g.arc(x, y, 3.8, 0, 7); g.fill(); };
+      for (const [, v] of lines) for (let x = 14; x < Wd; x += 28) rivet(x, v);
+      for (const x of [12, Wd - 12]) for (let v = 40; v < H - 30; v += 28) rivet(x, v);
+    });
+    const g = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(P, 3)).setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)).setIndex(ix);
+    g.computeVertexNormals();
+    k.mesh(g, toon('#fff', { map }));
+  }
+  // brushed by the painters round every lug that carries the way: pale primer
+  const primer = (g, at, x, y) => {
+    const [cx, cy] = at(x, y - 0.13), r = rng(Math.round(x * 100 + y * 10));
+    g.fillStyle = '#EBDDB8'; for (let i = 0; i < 9; i++) { const a = (i - 4) * 14; g.fillRect(cx - 74 - r() * 22, cy + a - 9, 148 + r() * 44, 17); }
+  };
+  const bolted = (geo, x, y, l = 0.12, w = 1) => { const z = W(y) + (Math.abs(x) < 0.17 ? 0.175 : 0.06); F.put(geo, x, y, z, iron(y, l + 0.1), { sx: w, rx: -Math.atan(SLOPE(y)) }); k.ledge(x - 0.13 * w, x + 0.13 * w, y, z + 0.11, 'metal'); };
+  const lug = (x, y, w) => bolted(lugGeo, x, y, 0.12, w), stub = (x, y) => bolted(stubGeo, x, y, 0.07);
+
   // one face of the lattice between two columns. tier 0 is climbed: struts, laced braces and joint plates in full.
   // Behind it, tiers 1 and 2 keep only the lines of force.
   function face(A, Bc, ys, out, o = {}) {
-    const { tier = 1, broken = '', loose = [], wetRows = [], wetBays = [], hideRows = [], hideBays = [], cross = true } = o;
+    const { tier = 1, broken = '', loose = [], wetRows = [], wetBays = [], hideRows = [], hideBays = [], webs = [], cross = true } = o;
+    const plated = new Set(webs.flatMap(([i]) => [i, i + 1, i + 2]));
+    for (const [i, map] of webs) web(A, Bc, ys.slice(i, i + 4), out, map);
     const gone = new Set(broken.split(' ').filter(Boolean));
     if (tier) {
       ys.forEach((y, i) => { const n = faceN(A, Bc, y, out); K.bar(A(y), Bc(y), 0.17, 0.12, n, dim(y, tier), { back: true }); if (i + 1 < ys.length) { const z = ys[i + 1], c = dim((y + z) / 2, tier, -0.02); if (cross || i % 2) K.bar(A(y), Bc(z), 0.1, 0.05, n, c, { back: true }); if (cross || !(i % 2)) K.bar(Bc(y), A(z), 0.1, 0.05, n, c, { back: true }); } });
       return;
     }
     ys.forEach((y, i) => {
+      if (plated.has(i - 1) && plated.has(i)) return;
       const a = A(y), b = Bc(y), n = faceN(A, Bc, y, out), h = V().subVectors(b, a).normalize();
       if (!hideRows.includes(i)) for (const [p, C0, s] of [[a, A, 1], [b, Bc, -1]]) lay(nodePlate, p, h.clone().multiplyScalar(s), V().subVectors(C0(y + 0.1), C0(y - 0.1)).normalize(), n, 0.17, jit(iron(y, 0.03)), y > YM ? 0.58 : 0.85);
       if (gone.has('s' + i)) { strut(a, a.clone().addScaledVector(h, 0.6), n, iron(y)); strut(b, b.clone().addScaledVector(h, -0.5), n, iron(y)); return; }
@@ -440,6 +487,7 @@ export function build(scene) {
       if (wet) drips(a, b, n);
     });
     for (let i = 0; i + 1 < ys.length; i++) {
+      if (plated.has(i)) continue;
       const y1 = ys[i], y2 = ys[i + 1], ym = (y1 + y2) / 2, n = faceN(A, Bc, ym, out), wet = wetBays.includes(i);
       const pairs = [[A(y1), Bc(y2)], [Bc(y1), A(y2)]], lost = ['a', 'b'].map(j => gone.has('d' + i) || gone.has('d' + i + j));
       pairs.forEach(([p, q], j) => {
@@ -463,14 +511,38 @@ export function build(scene) {
     }
   };
 
+  // the date it was built, in old sign-writer's gold: 18 on the left pier, 89 on the right
+  const date = (text, x, y) => (g, at, Wd) => {
+    const [cx, cy] = at(x, y);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 400px "Bodoni 72", Didot, "Playfair Display", Baskerville, "Times New Roman", serif';
+    g.fillStyle = 'rgba(70,24,8,0.4)'; g.fillText(text, cx + 7, cy + 9, Wd - 70);
+    g.fillStyle = 'rgba(236,190,96,0.62)'; g.fillText(text, cx, cy, Wd - 70);
+    primer(g, at, -1.51, 23.78);
+  };
+  // a rising sun over the catwalk, two tones of the same brown
+  const sun = (g, at) => {
+    const [cx, cy] = at(0, SR[1] - 0.6);
+    g.fillStyle = 'rgba(255,214,140,0.2)';
+    for (let i = 0; i < 26; i += 2) { const a = Math.PI * (i + 0.5) / 26, b = Math.PI * (i + 1.5) / 26; g.beginPath(); g.moveTo(cx, cy); g.lineTo(cx + Math.cos(a) * 2000, cy - Math.sin(a) * 2000); g.lineTo(cx + Math.cos(b) * 2000, cy - Math.sin(b) * 2000); g.fill(); }
+    g.fillStyle = 'rgba(255,214,140,0.34)'; g.beginPath(); g.arc(cx, cy, 270, 0, 7); g.fill();
+    primer(g, at, 1, 35.93);
+  };
+  // the new coat of paint, as far as the painters have got
+  const coat = (g, at, Wd, H) => {
+    const r = rng(Math.round(Wd + at(0, SR[8])[0]));
+    g.fillStyle = 'rgba(214,164,92,0.75)';
+    for (let x = -10; x < Wd; x += 30) { const t = H * (0.16 + 0.1 * Math.sin(x * 0.011) + r() * 0.09); g.fillRect(x, t, 33, H); }
+    primer(g, at, 0.67, 47.53);
+  };
+
   // =========================================================
   // THE FOUR PIERS
   // =========================================================
   const LEGS = [[-1, 1], [1, 1], [-1, -1], [1, -1]];
   const LRin = LR.filter(y => IN(y) >= 0.3), ALL = [...LR, ...SR.slice(1)];
   const FRONT = {
-    '-1': { broken: 'd3 d4 s4 d18 d19 d20 s19 s20', loose: [9, 11, 13] },
-    '1': { broken: 'd1b d21 d22 s22', wetRows: [10, 11], wetBays: [9, 10, 11] },
+    '-1': { broken: 'd3 d4 s4 d20 s20', loose: [9, 11, 13], webs: [[16, date('18', -2.1, 24.5)]] },
+    '1': { broken: 'd1b d21 d22 s22', wetRows: [10, 11], wetBays: [9, 10, 11], webs: [[16, date('89', 2.1, 24.5)]] },
   };
   for (const [sx, sz] of LEGS) {
     const O = y => V(sx * W(y), y, sz * W(y)), X = y => V(sx * IN(y), y, sz * W(y));
@@ -529,8 +601,8 @@ export function build(scene) {
   {
     const corner = (sx, sz) => y => V(sx * W(y), y, sz * W(y));
     const midZ = sz => y => V(0, y, sz * W(y)), midX = sx => y => V(sx * W(y), y, 0);
-    face(corner(-1, 1), midZ(1), SR, V(0, 0, 1), { tier: 0, broken: 'd3 d4 s4', loose: [10], hideRows: [0, 12, 13], hideBays: [12] });
-    face(midZ(1), corner(1, 1), SR, V(0, 0, 1), { tier: 0, broken: 'd7 d8 s8', loose: [5], hideRows: [0, 12, 13], hideBays: [12] });
+    face(corner(-1, 1), midZ(1), SR, V(0, 0, 1), { tier: 0, broken: 'd6 s6', webs: [[1, sun], [8, coat]], hideRows: [0, 12, 13], hideBays: [12] });
+    face(midZ(1), corner(1, 1), SR, V(0, 0, 1), { tier: 0, loose: [6], webs: [[1, sun], [8, coat]], hideRows: [0, 12, 13], hideBays: [12] });
     column(midZ(1), SR, V(0, 0, 1), [-1, 1]);
     face(corner(-1, -1), midZ(-1), SR, V(0, 0, -1), { tier: 2 });
     face(midZ(-1), corner(1, -1), SR, V(0, 0, -1), { tier: 2 });
@@ -538,6 +610,11 @@ export function build(scene) {
     for (const sx of [1, -1]) face(corner(sx, -1), corner(sx, 1), SR, V(sx, 0, 0), { tier: 1, cross: false });
     faceSolid(y => -W(y), y => W(y), YM, 49.6);
   }
+
+  // the ways up the three closed webs
+  lug(-2.85, 23.73); stub(-1.51, 23.78); lug(-1.28, 25.03);
+  lug(0, 35.79); lug(-0.41, 36.28); lug(-1.16, 36.68); stub(1, 35.93); lug(1.29, 37.21); lug(1.18, 38.13);
+  lug(-1.1, 45.55); lug(0.67, 47.53, 1.25); lug(1.12, 47.85);
 
   // ties across the gap where the piers lean together above the second floor
   const tie = (y, h) => {
@@ -547,7 +624,7 @@ export function build(scene) {
     K.bar(V(-IN(y), y, -W(y)), V(IN(y), y, -W(y)), h * 0.7, 0.1, V(0, 0, 1), dim(y, 2), { back: true });
     for (const sx of [1, -1]) K.bar(V(sx * W(y), y, -IN(y)), V(sx * W(y), y, IN(y)), h * 0.7, 0.1, V(sx, 0, 0), dim(y, 1), { back: true });
   };
-  for (const y of [LR[18], LR[21]]) { tie(y, 0.36); faceSolid(() => -IN(y), () => IN(y), y - 0.25, y + 0.25); }
+  for (const y of [LR[19], LR[21]]) { tie(y, 0.36); faceSolid(() => -IN(y), () => IN(y), y - 0.25, y + 0.25); }
   tie(19.75, 0.4); // under the second floor
 
   // =========================================================
@@ -924,7 +1001,7 @@ export function build(scene) {
     signs.push(g); return g;
   };
   // broken bays: a sagging ribbon with loose ends and a warning plate
-  for (const [x, y1, y2] of [[-1, 5.12, 7.71], [-1, 25.03, 29.07], [1, 29.07, 31.76]]) {
+  for (const [x, y1, y2] of [[-1, 5.12, 7.71], [-1, 27.72, 29.07], [1, 29.07, 31.76]]) {
     const ym = (y1 + y2) / 2, xm = x * (W(ym) + IN(ym)) / 2, z = W(ym) + 0.24;
     sign(xm + 0.72 * x, ym + 0.42, z, 0.44, 0.44, dangerTex(), 0.07 * x);
     for (const [dy, t] of [[-0.42, -0.1], [0.68, 0.12]]) {
@@ -934,7 +1011,7 @@ export function build(scene) {
       const e = at(x > 0 ? N : 0); cloth(e.x, e.y, e.z + 0.02, [C.red, '#FFFFFF', C.red], { len: 0.13, w: 0.08, calm: 0.2, gust: 0.8 });
     }
   }
-  for (const [x1, x2, y] of [[-1.4, -0.2, (SR[3] + SR[5]) / 2], [0.2, 1.4, (SR[7] + SR[9]) / 2]]) sign((x1 + x2) / 2, y, W(y) + 0.22, 0.4, 0.4, dangerTex(), 0.05);
+  for (const [x1, x2, y] of [[-1.4, -0.2, SR[6]]]) sign((x1 + x2) / 2, y, W(y) + 0.22, 0.4, 0.4, dangerTex(), 0.05);
   sign(-10.2, 1.78, W(1.9) + 0.34, 0.62, 0.42, textTex(384, 256, '#2B57A8', '#FFFFFF', 'DÉFENSE\nDE GRIMPER', 60, { border: '#FFFFFF' }), -0.03);
 
   // fresh paint: pots hang on ropes over the right pier, the painter works from a cradle beside it
@@ -971,7 +1048,7 @@ export function build(scene) {
   sign(3.35, 13.75, W(13.75) + 0.22, 1.3, 0.38, textTex(768, 212, '#FFFFFF', C.red, 'PEINTURE FRAÎCHE', 82, { border: C.red }));
   for (const [x, s] of [[2.9, 1], [3.35, 0.7], [4.1, 1.2], [4.45, 0.5]]) F.put(turned([[0, 0], [1, 0], [0.94, 0.5], [0.6, 1], [0, 1.1]], 14), x, P1 + 0.002, S1 + 0.1, WET, { sx: 0.12 * s, sy: 0.012, sz: 0.06 * s });
   // painters' rags knotted on the braces
-  for (const [x, y, c] of [[4.55, 14.4, ['#F6EFE0', '#F6EFE0', '#F6EFE0', C.wet]], [-3.55, 14.7, ['#4B7CC4', '#4B7CC4', '#4B7CC4', '#F6EFE0']], [-0.18, 37.6, [C.red, C.red, C.red, C.red]], [1.5, 41.9, ['#F6EFE0', '#F6EFE0', '#F6EFE0', '#E8B07A']], [-1.36, 46.4, [C.yellow, C.yellow, C.yellow, C.yellow]]]) cloth(x, y, W(y) + 0.23, c, { len: 0.12, w: 0.11, taper: -0.7, calm: 0.17, gust: 1.1, knot: true });
+  for (const [x, y, c] of [[4.55, 14.4, ['#F6EFE0', '#F6EFE0', '#F6EFE0', C.wet]], [-3.55, 14.7, ['#4B7CC4', '#4B7CC4', '#4B7CC4', '#F6EFE0']], [-0.18, 39.4, [C.red, C.red, C.red, C.red]], [1.5, 42.4, ['#F6EFE0', '#F6EFE0', '#F6EFE0', '#E8B07A']], [-1.5, 42.9, [C.yellow, C.yellow, C.yellow, C.yellow]]]) cloth(x, y, W(y) + 0.23, c, { len: 0.12, w: 0.11, taper: -0.7, calm: 0.17, gust: 1.1, knot: true });
   // a windsock on the catwalk rail: it fills just as the gust arrives
   F.bar(V(SC - 0.06, PM + 0.9, SC - 0.06), V(SC - 0.06, PM + 2.5, SC - 0.06), 0.05, 0.05, V(0, 0, 1), '#EFEBE0', { strip: 'plain', back: true });
   cloth(SC - 0.02, PM + 2.4, SC - 0.06, ['#F0702E', '#FFFFFF', '#F0702E', '#FFFFFF', '#F0702E'], { len: 0.24, w: 0.34, taper: 0.6, axis: 'x', tube: true });
@@ -986,6 +1063,22 @@ export function build(scene) {
     tmp.build(mv.group);
     k.hold(px, py - 0.28, px, py - L + 0.05, pz + 0.08, 'metal', { mover: mv });
     F.put(GEO.cyl, px, py, pz - 0.14, iron(29, -0.08), { sx: 0.07, sy: 0.34, sz: 0.07, rx: Math.PI / 2 });
+  }
+
+  // the painters' planks on the shaft, and the bar on their hoist swinging over the wall they are painting
+  {
+    const y = SR[8] + 0.2, z = W(y), px = 0.15, py = SR[11] - 0.1, L = 2.12, pz = W(46) + 0.34;
+    for (const [i, c] of ['#C99A5C', '#B98848', '#D0A469'].entries()) F.put(block(3.0 + i * 0.08, 0.055, 0.13, { bevel: 0.012 }), 0.03 * i, y - 0.03, z + 0.09 + i * 0.135, c);
+    for (const x of [-1.2, 0, 1.2]) F.put(consoleGeo, x, y - 0.4, z + 0.05, iron(y, 0.05), { sx: 0.07, sy: 0.34, sz: 0.4 });
+    k.ledge(-1.45, 1.45, y, z + 0.4, 'wood', { cp: 4 });
+    k.solidBox(-1.5, 1.5, y - 0.06, y, z + 0.42);
+    const pots = [[0.95, 0.12], [1.24, 0.2]].map(([x, d], i) => place(potGeo, x, y + 0.13, z + d, { s: 0.85, ry: i * 2 }));
+    isProp(k.mesh(join(pots), paintMat()));
+    F.bar(V(px, py + 0.1, W(py) - 0.1), V(px, py + 0.1, pz + 0.14), 0.1, 0.09, V(0, 1, 0), iron(py, 0.08), { strip: 'plain', back: true });
+    const mv = k.mover(px, py, t => 0.3 * Math.sin(t * 1.75));
+    const parts = [ropeGeo([[0, 0, pz], [0, -L * 0.4, pz], [0, -L + 0.62, pz]], 0.018), tint(place(turned([[0, -0.09], [0.07, -0.08], [0.09, 0], [0.07, 0.08], [0, 0.09]], 14), 0, -L + 0.56, pz), C.red), ...[-1, 1].map(s => ropeGeo([[0, -L + 0.52, pz], [s * 0.12, -L + 0.28, pz], [s * 0.25, -L - 0.03, pz]], 0.014)), tint(block(0.66, 0.075, 0.075, { bevel: 0.02 }).translate(0, -L - 0.035, pz), '#F1DFB4'), ...[-0.27, 0.27].map(x => tint(block(0.05, 0.095, 0.095, { bevel: 0.01 }).translate(x, -L - 0.035, pz), C.red))];
+    k.mesh(join(parts), paintMat(), mv.group);
+    k.hold(px - 0.24, py - L, px + 0.24, py - L, pz + 0.04, 'wood', { mover: mv });
   }
 
   // lift cabins (kept out of the surface bake): one climbs inside the left pier, one runs between the piers above
@@ -1010,7 +1103,7 @@ export function build(scene) {
 
   // a pigeon's nest in the crook of a joint
   {
-    const y = LR[18] + 0.13, x = -W(y) + 0.42, g = [], r = rng(3);
+    const y = LR[19] + 0.13, x = -W(y) + 0.42, g = [], r = rng(3);
     for (let i = 0; i < 26; i++) { const a = r() * 6.28; g.push(tint(place(GEO.box, Math.cos(a) * 0.13, 0.03 + r() * 0.06, Math.sin(a) * 0.1, { sx: 0.24, sy: 0.014, sz: 0.014, ry: -a + 1.57 + (r() - 0.5), rz: (r() - 0.5) * 0.5 }), ['#8A6238', '#B58A4E', '#6E4A2B'][i % 3])); }
     for (const [a, b] of [[-0.05, 0.03], [0.05, 0]]) g.push(tint(place(GEO.sph, a, 0.075, b, { sx: 0.075, sy: 0.09, sz: 0.075, rz: 0.4 }), '#F4EDDC'));
     isProp(k.mesh(join(g), paintMat())).position.set(x, y, W(y) + 0.16);
@@ -1216,7 +1309,7 @@ export function build(scene) {
   // LIFE
   // =========================================================
   const perch = [];
-  for (const i of [2, 9]) { const y = SR[i]; perch.push([0.62, y + 0.14, W(y) + 0.1]); }
+  for (const i of [5, 11]) { const y = SR[i]; perch.push([0.62, y + 0.14, W(y) + 0.1]); }
   for (const [i, s] of [[5, -1], [16, 1]]) { const y = LR[i]; perch.push([s * ((W(y) + IN(y)) / 2 + 0.3), y + 0.14, W(y) + 0.1]); }
   flock(k, [...perch, [-2.4, P1 + 0.97, S1 - 0.12], [5.6, P1 + 0.97, S1 - 0.12], [1.6, P2 + 0.97, S2 - 0.12], [-1.2, PM + 0.97, SC - 0.06], [-0.8, 51.81, S4]]);
   drift(k, { count: 40, colors: ['#FFC2D0', '#F7A3B8', '#A9D66A'], area: [-14, 14, 0.5, 14], size: 0.09, fall: 0.35, wind: t => 0.1 + gustAt(t) * 0.5 });
@@ -1316,14 +1409,15 @@ export function build(scene) {
     checkpoints: [
       { name: 'CHAMP DE MARS', y: 0, grips: [null, null, [-9.35, 0], [-9.8, 0]] },
       { name: '1ST FLOOR', y: P1, grips: [[-0.35, P1 + 0.95], [0.35, P1 + 0.95], [0.3, P1], [-0.3, P1]] },
-      { name: '2ND FLOOR', y: P2, grips: [[-0.35, P2 + 0.95], [0.35, P2 + 0.95], [0.3, P2], [-0.3, P2]] },
+      { name: '2ND FLOOR', y: P2, grips: [[-2.35, P2 + 0.95], [-1.65, P2 + 0.95], [-1.7, P2], [-2.3, P2]] },
       { name: 'CATWALK', y: PM, grips: [[-0.35, PM + 0.95], [0.35, PM + 0.95], [0.3, PM], [-0.3, PM]] },
+      { name: 'NACELLE', y: SR[8] + 0.2, grips: [[-1.1, 45.55], [-1.1, 45.55], [-0.95, SR[8] + 0.2], [-1.25, SR[8] + 0.2]] },
     ],
     title: { grips: [[-0.1, rungAt(10)], [0.1, rungAt(11)], [0.1, rungAt(7)], null] },
     sections: [
       { name: 'CHAMP DE MARS', y: 0 }, { name: 'THE ARCH', y: 4.4 }, { name: '1ST FLOOR', y: 9.0 },
       { name: 'PAINTERS', y: 13.2 }, { name: '2ND FLOOR', y: 20.2 }, { name: 'BROKEN BRACES', y: 25.0 }, { name: 'CATWALK', y: 33.2 },
-      { name: 'RAFALES', y: 38.6 }, { name: '3RD FLOOR', y: 49.6 }, { name: 'ANTENNA', y: 54.6 },
+      { name: 'RAFALES', y: 38.6 }, { name: 'NACELLE', y: 44 }, { name: '3RD FLOOR', y: 49.6 }, { name: 'ANTENNA', y: 54.6 },
     ],
     finish, top: TOP + 1, bounds: [-11, 11],
   });
