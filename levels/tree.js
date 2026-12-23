@@ -191,14 +191,16 @@ export function build(scene) {
   const AX = y => lerp(0.45 * Math.sin(y * 0.16), LX(y), sm(18, 22.5, y));
   const AZ = y => -R(y) + 0.1, LZ = AZ;
   const rootAt = [-0.6, 0.55, 1.54, -1.6, 2.16, -2.23, 2.72, -2.8, 3.14]; // angles of the big roots, 0 = towards the player
+  // below the fork and above the lookout the bark is old and worn smooth: nothing to hold but what is put there
+  const calm = y => 1 - 0.85 * Math.max(sm(17.6, 18.2, y) * (1 - sm(20.2, 20.7, y)), sm(27.7, 28.1, y) * (1 - sm(31.1, 31.6, y)));
   const stem = (() => {
     const Ya = -0.9, DY = 0.12, NY = 325, F = 108, BK = 16, NA = F + BK, H = 1.8, D = V(), out = K();
     const ang = j => j <= F ? -H + 2 * H * j / F : H + (TAU - 2 * H) * (j - F) / BK;
     const geo = skin(NY + 1, NA + 1, (i, j) => {
       const y = Ya + i * DY, r0 = R(y) * (y > 37 ? lerp(1, 0.35, (y - 37) / 1.1) : 1), a = ang(j % NA), sx = Math.sin(a), sz = Math.cos(a), x = AX(y) + sx * r0, z = AZ(y) + sz * r0, big = Math.min(1, r0 / 1.2);
-      let d = big * (0.1 * noise(x / 1.1, y / 1.7, z / 1.1) + 0.04 * noise(x / 0.4 + 5, y / 0.9, z / 0.4));
+      let d = big * (0.1 * noise(x / 1.1, y / 1.7, z / 1.1) + 0.04 * noise(x / 0.4 + 5, y / 0.9, z / 0.4)) * calm(y);
       if (y < 5) for (const t of rootAt) { const q = Math.abs(((a - t) % TAU + TAU * 1.5) % TAU - Math.PI); d += 0.42 * Math.exp(-((Math.max(0, y) / 1.35) ** 1.3)) * Math.exp(-((q / 0.2) ** 2)); }
-      const f = furrow(x, y + sx * 0.8, z, lerp(0.17, 0.36, big)), rr = r0 + d - f * lerp(0.035, 0.085, big);
+      const f = furrow(x, y + sx * 0.8, z, lerp(0.17, 0.36, big)), rr = r0 + d - f * lerp(0.035, 0.085, big) * calm(y);
       const wet = -sx * 0.8 - 0.1 * sz + 0.7 * fbm(x / 1.1, y / 1.3, z / 1.1), moss = wet - lerp(0.3, 0.85, sm(0, 21, y));
       return [AX(y) + sx * rr, y, AZ(y) + sz * rr, barkTone(f, x, y, z, moss, out), j / NA * 7, y / 2.2];
     }, { wrap: true });
@@ -385,6 +387,25 @@ export function build(scene) {
   };
 
   // generic branch: curve a→c→b, holds along its top, optional sway (mover)
+  // the two puzzles share one sign: a pale split log, its top rubbed clean by feet, and a mark somebody carved as
+  // high as they could reach while standing on it
+  const step = (x, y, w, seed) => {
+    const z = plateFront(x, y, w * 0.4) + 0.01, half = weather(rough(new THREE.CylinderGeometry(0.17, 0.12, w, 18, 8, false, 0, Math.PI).rotateY(-Math.PI / 2).rotateZ(Math.PI / 2), { amount: 0.025, size: 0.14, seed }), C.bark, { blotch: 0.16, size: 0.2 });
+    add('bark', place(half, x, y - 0.2, z, { sy: 0.95, sz: 1.35 }));
+    add('wood', place(weather(block(w * 1.02, 0.06, 0.27, { bevel: 0.014, wear: 0.012, seed, cell: 0.1 }), '#F4DDAC', { blotch: 0.12, size: 0.16, seed, top: 1.12 }), x, y - 0.03, z + 0.09));
+    for (const s of [-1, 1]) add('wood', place(paint(turned([[0, 0], [0.028, 0], [0.028, 0.1], [0.018, 0.115], [0, 0.115]], 10), () => C.wood), x + s * w * 0.34, y - 0.17, z + 0.12, { rx: Math.PI / 2 }));
+    knots.push(k.ledge(x - w * 0.42, x + w * 0.42, y, z + 0.12, 'wood'));
+  };
+  const carve = (pts, x, y, s, w = 0.036) => {
+    const line = new THREE.CatmullRomCurve3(pts.map(([a, b]) => V(x + a * s, y + b * s, 0)), true, 'catmullrom', 0.2), N = 96, T = V(), P = V();
+    scars.push({ rows: N + 1, cols: 6, sample: (i, j) => {
+      line.getPoint(i / N % 1, P); line.getTangent(i / N % 1, T);
+      const q = [-1.35, -1, -0.3, 0.3, 1, 1.35][j] * w;
+      return [P.x - T.y * q, P.y + T.x * q, 0.004, j < 2 ? WALL.map(v => v * 0.45) : [2.1, 2.5, 2.9], j % 5 ? 1 : 0, 0];
+    } });
+  };
+  const HEART = [[0, -0.5], [0.3, -0.18], [0.5, 0.12], [0.44, 0.38], [0.22, 0.45], [0, 0.22], [-0.22, 0.45], [-0.44, 0.38], [-0.5, 0.12], [-0.3, -0.18]];
+  const STAR = Array.from({ length: 10 }, (_, i) => { const a = i / 10 * TAU + Math.PI / 2, r = i % 2 ? 0.24 : 0.55; return [Math.cos(a) * r, Math.sin(a) * r]; });
   const branches = [];
   function branch(a, c, b, r0, r1, o = {}) {
     const mv = o.sway ? k.mover(a[0], a[1], t => o.sway * (0.35 * Math.sin(1.3 * t + a[0]) + 0.22 * Math.sin(2.9 * t + a[1]) + 1.6 * gustAt(t) * (1 + 0.3 * Math.sin(7 * t)))) : null;
@@ -704,14 +725,21 @@ export function build(scene) {
   // LOWER BOUGHS (13.5–20)
   // =========================================================
   // above the treehouse the trunk is old and gnarled: burls and knots, and it splits as it nears the fork
-  [[0.2, 12.2, 'knot'], [-0.4, 12.9, 'burl'], [0.35, 13.7, 'knot'], [0.55, 14.45, 'knot'], [-0.3, 15.2, 'burl'], [0.45, 16.0, 'pocket'], [-0.5, 17.4, 'burl'], [0.2, 18.3, 'knot'], [-0.25, 19.3, 'crack'], [0.3, 20.05, 'crack']]
+  [[0.2, 12.2, 'knot'], [-0.4, 12.9, 'burl'], [0.35, 13.7, 'knot'], [0.55, 14.45, 'knot'], [-0.3, 15.2, 'burl'], [0.45, 16.0, 'pocket'], [-0.5, 17.1, 'burl']]
     .forEach(([x, y, kind]) => knot(x, y, 1, kind));
   const leftBough = branch([-0.4, 14.6, 0], [-3.6, 15.9, 0.15], [-7.6, 17.4, 0.1], 0.55, 0.18, { moss: 0.62 });
   const rightBough = branch([0.5, 16.7, 0], [3.6, 17.9, 0.15], [7.2, 18.8, 0.1], 0.5, 0.16, { moss: 0.55 });
-  branch([0.3, 15.0, 0], [1.6, 15.5, 0.1], [2.8, 16.0, 0.05], 0.24, 0.1);
-  branch([-0.2, 18.6, 0], [-1.6, 19.4, 0.1], [-2.6, 20.4, 0.05], 0.22, 0.09);
+  branch([0.3, 14.65, 0], [1.6, 15.15, 0.1], [2.8, 15.65, 0.05], 0.24, 0.1);
+  branch([-0.3, 16.1, 0], [-1.7, 16.9, 0.1], [-2.7, 17.9, 0.05], 0.22, 0.09);
+  // PUZZLE 1, stand tall: from the big bough the bark is bare up to the fork. Foot on the stub, both feet onto the log
+  // the hands were holding, let go and stand up
+  step(0.45, 18.7, 0.62, 5);
+  stub(0.98, 17.86, trunkFront(0.98, 17.95), 0.9); k.ledge(0.9, 1.08, 17.95, trunkFront(0.98, 17.95) + 0.16, 'wood');
+  knot(-0.82, 19.87, 0.85); // too far to help from the log, but a foothold for climbing out onto the fork
+  carve(HEART, -0.56, 19.4, 0.4);
+  k.ledge(0.62, 1.7, 17.32, 0.25, 'wood', { cp: 2 });
   foliage(leftBough, 5, 1.05, 0.5); foliage(rightBough, 4, 1.05);
-  sprays.push({ x: 2.8, y: 15.98, z: 0.1, s: 0.8, ph: 1 }, { x: -2.62, y: 20.4, z: 0.1, s: 0.9, ph: 2 });
+  sprays.push({ x: 2.8, y: 15.63, z: 0.1, s: 0.8, ph: 1 }, { x: -2.72, y: 17.9, z: 0.1, s: 0.9, ph: 2 });
   // rope swing hanging off the left bough
   {
     const sx = -4.2, sy = 16.05;
@@ -763,10 +791,11 @@ export function build(scene) {
   for (let i = 0; i < cp.count; i++) { const d = Math.max(0, -cp.getY(i)); cp.setXYZ(i, cp.getX(i) * (1 - d * 0.9), cp.getY(i) - d * d * 7, cp.getZ(i) * (1 - d * 1.1)); } // runs down into the trunk
   crotch.computeVertexNormals();
   add('bark', place(weather(rough(crotch, { amount: 0.07, size: 0.2, seed: 3 }), C.bark, { blotch: 0.14, size: 0.3, growth: C.moss[1], amount: 0.62 }), 0.1, 20.48, -0.02, { sx: 1.6, sy: 0.6, sz: 0.62 }));
-  k.ledge(-0.55, 0.75, 20.75, 0.22, 'wood', { cp: 2 });
+  k.ledge(-0.55, 0.75, 20.75, 0.22, 'wood', { cp: 3 });
   // the left leader: a burl at the fork, woodpecker holes below the birdhouse, a board left from nailing it up
-  ['burl', 'knot', 'crack', 'pocket', 'knot', 'pocket', 'knot', 'plank', 'crack']
-    .forEach((kind, i) => { const y = [21.6, 22.4, 23.2, 24.0, 24.8, 25.6, 26.4, 27.3, 28.1][i]; knot(LX(y) + (i % 2 ? -0.28 : 0.3), y, 0.95, kind); });
+  knot(-0.62, 21.1, 0.9);
+  ['burl', 'knot', 'crack', 'pocket', 'knot', 'pocket', 'knot', 'plank']
+    .forEach((kind, i) => { const y = [21.6, 22.4, 23.2, 24.0, 24.8, 25.6, 26.4, 27.3][i]; knot(LX(y) + (i % 2 ? -0.28 : 0.3), y, 0.95, kind); });
   [0.2, 0.32, 0.44, 0.56, 0.68].forEach((t, i) => {
     const p = rightLeader.curve.getPoint(t), z = p.z + lerp(0.85, 0.3, t), x = p.x + (i % 2 ? -0.15 : 0.15);
     if (i % 2) stub(x, p.y - 0.12, z - 0.04, 1); else burl(x, p.y - 0.15, z - 0.06, 0.56, 0.36, 0.34, i);
@@ -869,32 +898,47 @@ export function build(scene) {
   // CANOPY (28–34): thinner branches sway in the wind; a dead one snaps
   // =========================================================
   // young wood up top: small knots and the stubs of twigs that snapped off
-  ['knot', 'stub', 'crack', 'knot', 'stub', 'pocket', 'knot', 'stub', 'stub', 'knot']
-    .forEach((kind, i) => { const y = [29.2, 30.0, 30.9, 31.8, 32.7, 33.6, 34.5, 35.4, 36.3, 37.05][i]; knot(LX(y) + (i % 2 ? -0.22 : 0.24), y, 0.8, kind); });
+  ['knot', 'stub', 'pocket', 'knot', 'stub', 'knot', 'stub', 'knot']
+    .forEach((kind, i) => { const y = [32.0, 32.6, 33.3, 34.0, 34.8, 35.6, 36.4, 37.05][i]; knot(LX(y) + (i % 2 ? 0.24 : -0.22), y, 0.8, kind); });
   const sway = [
-    branch([-2.2, 28.6, 0], [-4.2, 29.5, 0.1], [-6.6, 30.6, 0.0], 0.24, 0.08, { sway: 0.05 }),
-    branch([-1.8, 30.4, 0], [-0.2, 31.0, 0.1], [1.9, 32.0, 0.0], 0.22, 0.08, { sway: 0.045 }),
+    branch([-2.2, 27.6, 0], [-4.2, 28.3, 0.1], [-6.6, 29.2, 0.0], 0.26, 0.09, { sway: 0.02 }),
+    branch([-1.8, 31.9, 0], [-0.2, 32.5, 0.1], [1.9, 33.5, 0.0], 0.22, 0.08, { sway: 0.045 }),
     branch([3.6, 28.8, 0], [5.0, 29.8, 0.1], [6.8, 30.6, 0.0], 0.2, 0.07, { sway: 0.06 }),
-    branch([-1.9, 33.0, 0], [-3.4, 33.9, 0.1], [-5.0, 35.0, 0.0], 0.18, 0.07, { sway: 0.05 }),
+    branch([-1.9, 34.2, 0], [-3.4, 35.1, 0.1], [-5.0, 36.2, 0.0], 0.18, 0.07, { sway: 0.05 }),
     branch([-1.6, 34.8, 0], [-0.4, 35.6, 0.1], [0.8, 36.6, 0.0], 0.16, 0.06, { sway: 0.05 }),
   ];
   sway.forEach(b => foliage(b, 3, 0.85, 0.5));
+  // PUZZLE 2, builds on the first: a lookout lashed to the lowest limb, then bare bark up to the big bracket fungus.
+  // Standing on the log is not high enough any more: the knot is for the feet too
+  {
+    const y = 28.1, x0 = -3.25, x1 = -2.35;
+    [0.02, 0.21, 0.4].forEach((z, i) => add('wood', place(board(x1 - x0 + 0.1 * (i % 2), 0.05, 0.175, ['#C99A62', '#B58A58', '#D8AE74'][i], 80 + i), (x0 + x1) / 2 + 0.03 * i, y - 0.025, z)));
+    for (const x of [x0 + 0.16, x1 - 0.2]) add('wood', place(board(0.1, 0.07, 0.6, C.woodDark, 84), x, y - 0.085, 0.2));
+    k.ledge(x0 + 0.05, x1 - 0.05, y, 0.42, 'wood', { cp: 4 });
+    step(-2.12, 29.08, 0.46, 9);
+    stub(-1.7, 28.62, trunkFront(-1.74, 28.7), 0.9); k.ledge(-1.78, -1.6, 28.71, trunkFront(-1.74, 28.7) + 0.16, 'wood');
+    knot(-2.74, 29.88, 0.9);
+    carve(STAR, -2.2, 30.55, 0.34);
+    fungus(-1.9, 31.71, 0.95, 0);
+    add('wood', shelf(-1.8, 31.22, leaderFront(-1.8, 31.22), 0.32, 0.2, FUNGI[0], 4)); k.ledge(-1.92, -1.68, 31.26, leaderFront(-1.8, 31.22) + 0.14, 'plastic'); // a toehold for getting on, too high to help from the log
+  }
   // dead branch: grey, split, shedding bark; crumbles once touched
   {
-    const x1 = -2.05, y1 = 31.4, x2 = -3.6, y2 = 31.75;
+    const x1 = -2.05, y1 = 33.3, x2 = -3.6, y2 = 33.65;
     const A = sink(V(x1, y1, 0.05), 0.15), root0 = A.clone().lerp(axisNear(A).p, 0.5), dead = (pts, r0, r1, seed) => weather(barkTube(pts, t => lerp(r0, r1, t), { seg: 9, seed, relief: 1.6 }), '#B3A898', { blotch: 0.2, size: 0.25, under: 0.7, seed });
     const h = k.hold(x1, y1 + 0.12, x2, y2 + 0.06, 0.18, 'wood', { kind: 'loose' });
     const grp = new THREE.Group(); root.add(grp);
-    k.mesh(join([dead([root0, A, V((x1 + x2) / 2, y1 + 0.15, 0.1), V(x2, y2, 0.1)], 0.14, 0.045, 1), dead([V(-2.95, 31.58, 0.1), V(-3.15, 31.85, 0.14), V(-3.2, 32.05, 0.12)], 0.045, 0.015, 2), dead([V(-3.3, 31.68, 0.1), V(-3.55, 31.5, 0.16), V(-3.75, 31.48, 0.18)], 0.035, 0.012, 3)]), MAT.bark, grp);
+    k.mesh(join([dead([root0, A, V((x1 + x2) / 2, y1 + 0.15, 0.1), V(x2, y2, 0.1)], 0.14, 0.045, 1), dead([V(-2.95, 33.48, 0.1), V(-3.15, 33.75, 0.14), V(-3.2, 33.95, 0.12)], 0.045, 0.015, 2), dead([V(-3.3, 33.58, 0.1), V(-3.55, 33.4, 0.16), V(-3.75, 33.38, 0.18)], 0.035, 0.012, 3)]), MAT.bark, grp);
     k.looseMesh(h, grp);
   }
   // the crown: leafy limbs off the back of both leaders (never toward the route)
   const cr = rng(31);
   [17.5, 19.6, 21.6, 23.6, 25.4, 27.2, 29, 30.8, 32.6, 34.4].forEach((y, i) => {
-    const s = i % 2 ? 1 : -1, low = clamp((31 - y) / 13, 0, 1);
-    limb(V(AX(y), y, AZ(y)), R(y), Math.PI + s * (0.55 + cr() * 0.75), 3.0 + cr() * 1.6 + low * 4, 0.3 + cr() * 0.35, 1.45 + cr() * 0.35 + low * 1.0);
+    const s = i % 2 ? 1 : -1, low = clamp((31 - y) / 13, 0, 1), aside = 0.55 + cr() * 0.75;
+    limb(V(AX(y), y, AZ(y)), R(y), Math.PI + s * ([1, 6, 7].includes(i) ? 0.12 : aside), // those behind the puzzles point away, or their back edges would be a way round
+      3.0 + cr() * 1.6 + low * 4, 0.3 + cr() * 0.35, 1.45 + cr() * 0.35 + low * 1.0);
   });
-  [0.34, 0.55, 0.75, 0.93].forEach((u, i) => limb(rightLeader.curve.getPoint(u), lerp(0.85, 0.3, u), Math.PI - (i % 2 ? 1 : -1) * (0.35 + cr() * 0.8), 3.0 + cr() * 2, 0.3 + cr() * 0.4, 1.5 + cr() * 0.4));
+  [0.34, 0.55, 0.75, 0.93].forEach((u, i) => limb(rightLeader.curve.getPoint(u), lerp(0.85, 0.3, u), Math.PI - (i % 2 ? 1 : -1) * (0.35 + cr() * 0.8) * (i === 2 ? 0.15 : 1), 3.0 + cr() * 2, 0.3 + cr() * 0.4, 1.5 + cr() * 0.4));
 
   // =========================================================
   // CROWN (34–38): the summit flag
@@ -1183,7 +1227,9 @@ export function build(scene) {
     checkpoints: [
       { name: 'ROOTS', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
       { name: 'TREEHOUSE', y: TY, grips: [[2.0, TY + 1.0], [2.6, TY + 1.0], [2.5, TY], [2.1, TY]] },
+      { name: 'BOUGHS', y: 17.32, grips: [[0.3, 18.7], [0.6, 18.7], [1.05, 17.32], [0.75, 17.32]] },
       { name: 'THE FORK', y: 20.75, grips: [[-0.3, 21.6], [0.35, 21.3], [0.4, 20.75], [-0.2, 20.75]] },
+      { name: 'LOOKOUT', y: 28.1, grips: [[-2.25, 29.08], [-2.0, 29.08], [-2.5, 28.1], [-2.85, 28.1]] },
     ],
     sections: [
       { name: 'ROOTS', y: 0 }, { name: 'TRUNK', y: 3.5 }, { name: 'TREEHOUSE', y: TY }, { name: 'BOUGHS', y: 13.8 },
