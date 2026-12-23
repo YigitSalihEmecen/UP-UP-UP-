@@ -7,12 +7,16 @@ import { makeWind } from '../wind.js';
 const P = {
   base: '#B5A48E', slab: '#E8D8BA', crack: '#9DA9C0', roof: '#938CA8', upper: '#B3ABB8', chimney: '#8BA0C0', summit: '#CDC9D2',
   rust: ['#C96F3C', '#E0A05A', '#A95538', '#D08A5E', '#8E4A3A', '#E8B878'],
-  moss: ['#5E8F3C', '#7DAA48'], snow: '#F6FAFF', snowShade: '#C9DBF5', ice: '#BFE9FF', ink: '#3A3C4C',
+  moss: ['#5E8F3C', '#7DAA48'], snow: '#F6FAFF', snowShade: '#C9DBF5', ice: '#BFE9FF', blueIce: '#8CC9F0', ink: '#3A3C4C',
   lichen: ['#D9B23C', '#B9C46A', '#E8DFC0', '#C98A3A'],
   metal: '#BCC3CC', rusty: '#8A5A3A',
 };
 const LY = 15.8, RY = 26.2, TOPY = 40.6, ROOF0 = 22.2;
 const CX = 0.45;
+// two clean stretches with only a few chosen holds: the headwall where the crack pinches shut, and the iced throat of the chimney
+const PY = 12, GOAL2 = 31.9, FLOOR2 = 28.1, CLEAN = [[PY + 0.1, LY - 0.1], [FLOOR2 + 0.15, GOAL2 - 0.1]];
+const KEYS1 = [[0.04, 13.42, 0.36], [1.13, 13.14, 0.34], [0.79, 14.64, 0.34]], KEYS2 = [[0.11, 29.61, 0.36], [0.72, 28.96, 0.34], [-0.57, 30.32, 0.34]], ROTTEN = [0.31, 30.35];
+const clean = y => CLEAN.some(([a, b]) => y > a && y < b);
 const GUST_EVERY = 17, GUST_AT = 9, GUST_LEN = 4;
 export const gustAt = t => { const p = ((t % GUST_EVERY) + GUST_EVERY) % GUST_EVERY - GUST_AT; return p > 0 && p < GUST_LEN ? Math.sin(Math.PI * p / GUST_LEN) ** 2 : 0; };
 
@@ -47,6 +51,7 @@ const ROOFS = [
   { out: 0.33, f: x => 24.3 - 0.13 * x + 0.24 * jag(x * 1.3, 13) + 0.06 * jag(x * 4.3, 14) },
   { out: 0.25, f: x => 25.4 + 0.08 * x + 0.18 * jag(x * 1.5, 15) + 0.05 * jag(x * 4, 16) },
 ];
+const worn = y => sm(FLOOR2 - 0.6, FLOOR2, y) * (1 - sm(GOAL2 - 0.5, GOAL2, y));
 const chimW = y => 0.74 + 0.07 * jag(y * 1.7, 21);
 // where one kind of rock ends and the next begins
 const CONTACT = [[x => 2.3 + 0.3 * jag(x * 0.8, 31), 'slab'], [x => 9.65 + 0.35 * jag(x * 0.7, 32), 'crack'], null, [x => RY + 0.02, 'upper'], [x => 28.5 + 0.35 * jag(x * 0.8, 33), 'chimney'], [x => pillarTop(x) + 0.35 * sm(1.6, 2.6, Math.abs(x)), 'summit']];
@@ -68,8 +73,8 @@ function folds(x, y) {
 export function face(x, y) {
   let z = 0.1 * Math.sin(x * 0.8 + y * 0.35) * Math.sin(y * 0.27) + 0.34 * (vnoise(x * 0.42 + 11, y * 0.3) - 0.5) + folds(x, y);
   if (y > 22) for (const r of ROOFS) if (y > r.f(x)) z += r.out;
-  const cx = chimX(y), a0 = Math.abs(x - cx), ch = sm(26.3, 29.4, y) * (y < pillarTop(x) ? 1 : 0.12);
-  if (y > 26.3 && y < 36) z += ch * ((a0 > chimW(y) ? 0.4 : 0) + 0.34 * sm(0.5, 1.15, a0)) * (1 - sm(2.0, 3.0, a0));
+  const cx = chimX(y), a0 = Math.abs(x - cx), ch = sm(26.3, 29.4, y) * (y < pillarTop(x) ? 1 : 0.12 * (1 - sm(34.6, 36, y)));
+  if (y > 26.3 && y < 36) z += ch * (0.4 * lerp(a0 > chimW(y) ? 1 : 0, sm(-0.35, 0.35, a0 - chimW(y)), worn(y)) + 0.34 * sm(0.5, 1.15, a0)) * (1 - sm(2.0, 3.0, a0));
   const ar = sm(33.2, 35.4, y);
   if (ar) { const d = x - ridgeX(y); z += ar * (0.62 - 0.46 * (d < 0 ? -d * 0.85 : d * 1.2)); }
   const a = Math.abs(x) - halfW(y);
@@ -130,7 +135,9 @@ export function build(scene) {
   };
   let nLip = 0;
   // a break that juts out at its top edge and dies away below: the hold of this mountain
-  function lip(x1, x2, y, out, { drop = 0.8, slope = 0, bow = 0, e1 = 0.12, e2 = 0.12, s1 = 0, s2 = 0, wob = 0.05, hold = true, mat = 'stone', o = {}, soft } = {}) {
+  function lip(x1, x2, y, out, { drop = 0.8, slope = 0, bow = 0, e1 = 0.12, e2 = 0.12, s1 = 0, s2 = 0, wob = 0.05, hold = true, mat = 'stone', o = {}, soft, key } = {}) {
+    if (hold && !key && clean(y)) return;
+    drop = Math.max(drop, out * 3.2);
     const s = ++nLip * 3.7, cx = (x1 + x2) / 2, hw = (x2 - x1) / 2;
     const f = x => y + slope * (x - cx) - bow * ((x - cx) / hw) ** 2 + wob * (soft ? 2 * vnoise(x * 2.6 + s, s) - 1 : jag(x * 2.4 + s, s));
     const pad = Math.abs(slope) * hw + Math.abs(bow) + wob + 0.02;
@@ -139,7 +146,7 @@ export function build(scene) {
       return t < 0 || t > drop || x < a || x > b ? 0 : out * Math.min(sm(a, a + e1, x), 1 - sm(b - e2, b, x)) * (1 - t / drop);
     });
     yLines.push({ x1, x2, f });
-    const L = { x1, x2, y, out, f, hold, mat, o };
+    const L = { x1, x2, y, out, f, hold, mat, o, key };
     lips.push(L);
     return L;
   }
@@ -184,12 +191,13 @@ export function build(scene) {
   }
 
   // ---- shoulders of the mountain, outside the climb ----
-  for (const [x1, x2, y, out, drop] of [[-6.6, -3.9, 5.2, 0.8, 4], [3.8, 6.8, 7.4, 0.9, 5], [-7, -3.7, 12.4, 1.0, 5.5], [4.6, 7.4, 14.6, 1.2, 5], [-6.4, -3.3, 19.6, 0.9, 4], [3.4, 6.2, 21, 0.8, 4], [-6, -3.3, 28, 1.0, 5], [3.3, 6, 30.5, 1.1, 6], [-5, -2.9, 34.2, 0.8, 4], [2.6, 4.4, 36, 0.7, 4], [-3.3, -1.7, 38, 0.5, 2.5], [-9, -6.8, 16, 1.4, 9], [6.6, 9.4, 21, 1.4, 11]])
+  for (const [x1, x2, y, out, drop] of [[-6.6, -3.9, 5.2, 0.8, 4], [3.8, 6.8, 7.4, 0.9, 5], [-7.2, -4, 12.4, 1.0, 5.5], [4.6, 7.4, 14.6, 1.2, 5], [-6.4, -3.3, 19.6, 0.9, 4], [3.4, 6.2, 21, 0.8, 4], [-6, -3.3, 28, 1.0, 5], [3.3, 6, 30.5, 1.1, 6], [-5, -2.9, 34.2, 0.8, 4], [2.6, 4.4, 36, 0.7, 4], [-3.3, -1.7, 38, 0.5, 2.5], [-9, -6.8, 16, 1.4, 9], [6.6, 9.4, 21, 1.4, 11]])
     lip(x1, x2, y, out, { drop, slope: rr(-0.12, 0.12), wob: 0.16, e1: 0.5, e2: 0.5, s1: 0.06, s2: 0.06, hold: false });
 
   // ---- the ledges that mark the checkpoints and the summit ----
-  lip(-3.1, 2.7, LY, 0.42, { drop: 2.6, wob: 0.035, e1: 0.3, e2: 0.3, o: { cp: 1 } });
-  lip(-2.6, 2.5, RY, 0.26, { drop: 1.5, wob: 0.05, e1: 0.25, e2: 0.25, o: { cp: 2 } });
+  lip(-3.1, 2.7, LY, 0.42, { drop: 2.6, wob: 0.035, e1: 0.3, e2: 0.3, o: { cp: 2 } });
+  lip(-1.75, 1.75, PY, 0.36, { drop: 1.3, wob: 0.03, e1: 0.25, e2: 0.25, o: { cp: 1 } });
+  lip(-2.6, 2.5, RY, 0.26, { drop: 1.5, wob: 0.05, e1: 0.25, e2: 0.25, o: { cp: 3 } });
   for (const y of [LY, RY]) lip(-0.62, 0.66, y + 1.0, 0.13, { drop: 0.45, wob: 0.015 });
   lip(-0.95, 0.9, TOPY, 0.24, { drop: 0.8, wob: 0, e1: 0.1, e2: 0.1, hold: false });
 
@@ -212,9 +220,9 @@ export function build(scene) {
   mend(2.9, 9.5, 0.44, y => 0.25 * Math.sin(y * 0.9), { soft: 1 });
 
   // ---- CRACK: tall columns either side of one long corner ----
-  crackV(crackX, 9.3, 15.3, 0.12, 0.34, { step: -0.26, reach: 1.7 });
-  crackV(y => -1.75 + 0.1 * Math.sin(y * 1.3), 9.9, 14.2, 0.07, 0.2, { step: 0.12, reach: 1.1 });
-  crackV(y => 2.15 + 0.12 * Math.sin(y * 0.9 + 2), 10.4, 15.1, 0.07, 0.22, { step: -0.14, reach: 1.2 });
+  crackV(crackX, 9.3, 12.2, 0.12, 0.34, { step: -0.26, reach: 1.7 });
+  crackV(y => -1.75 + 0.1 * Math.sin(y * 1.3), 9.9, 12.4, 0.07, 0.2, { step: 0.12, reach: 1.1 });
+  crackV(y => 2.15 + 0.12 * Math.sin(y * 0.9 + 2), 9.7, 12.2, 0.07, 0.22, { step: -0.14, reach: 1.2 });
   lip(-1.66, 0.2, 11.35, 0.2, { drop: 1.9, slope: 0.1, e1: 0.05, e2: 0.2 });
   lip(0.75, 2.05, 12.35, 0.19, { drop: 2.1, slope: -0.12, e1: 0.15, e2: 0.05 });
   lip(-3.0, -1.85, 12.9, 0.24, { drop: 2.4, slope: 0.12, e1: 0.2, e2: 0.05 });
@@ -250,12 +258,16 @@ export function build(scene) {
   // ---- CHIMNEY: two pillars leaning together, holds on their inner corners and on the back wall ----
   yLines.push({ x1: -3.2, x2: 0, f: pillarTop }, { x1: 0.001, x2: 3.2, f: pillarTop });
   lips.push({ x1: -2.5, x2: -0.75, y: 33.75, out: 0.5, f: pillarTop, hold: true, mat: 'stone', o: {} }, { x1: 0.75, x2: 2.5, y: 34.35, out: 0.5, f: pillarTop, hold: true, mat: 'stone', o: {} });
-  crackV(chimX, 28.6, 34, 0.1, 0.2);
-  for (const s of [-1, 1]) xLines.push({ y1: 27.6, y2: s < 0 ? 33.75 : 34.35, f: y => chimX(y) + s * chimW(y), jump: true });
+  crackV(chimX, GOAL2 - 0.6, 34, 0.1, 0.2);
+  for (const s of [-1, 1]) xLines.push({ y1: GOAL2 - 0.2, y2: s < 0 ? 33.75 : 34.35, f: y => chimX(y) + s * chimW(y), jump: true });
   lip(-2.5, -1.0, 32.1, 0.24, { drop: 2.8, slope: 0.3, e1: 0.5, e2: 0.04, s1: 0.18, s2: 0.05 });
   lip(1.1, 2.5, 31.3, 0.24, { drop: 2.4, slope: -0.28, e1: 0.04, e2: 0.5, s2: 0.2 });
   for (let y = 28.75, s = 1; y < 33.6; y += rr(0.42, 0.6), s = -s) { const x = chimX(y) + s * rr(0.74, 0.95), l = rr(0.4, 0.62); lip(x - l / 2, x + l / 2, y, rr(0.12, 0.17), { drop: rr(0.4, 0.8), slope: -s * 0.12 }); }
+  for (const [x, y] of [[-0.36, 32.1], [0.34, 32.32], [-0.3, 32.72], [0.36, 33.05]]) lip(x - 0.24, x + 0.24, y, 0.16, { drop: 0.5, slope: -0.3 * x }); // an easy way on from the upper stone
   strew(28.8, 33.4, 6, { len: [0.4, 0.8], out: [0.13, 0.18], slope: [-0.15, 0.15], drop: [0.7, 1.5], gx: 0.5, gy: 0.6 });
+
+  // ---- the chosen holds of the clean stretches: [x, y, width] ----
+  for (const [x, y, w] of [...KEYS1, ...KEYS2]) lip(x - w / 2, x + w / 2, y, 0.13, { key: true, drop: 0.55, wob: 0.02, e1: 0.05, e2: 0.05, s1: 0.2, s2: 0.2 });
 
   // ---- ARETE: wind-carved: long scoops with a sharp upper rim ----
   lip(-0.3, 1.15, 36.7, 0.26, { drop: 2.1, slope: -0.32, e1: 0.05, e2: 0.4, s1: 0.1, s2: 0.25 });
@@ -265,7 +277,7 @@ export function build(scene) {
   strew(34.4, 40.1, 9, { len: [0.35, 0.6], out: [0.13, 0.18], slope: [-0.1, 0.3], drop: [0.3, 0.7], gx: 0.35, gy: 0.36 });
 
   for (const c of CONTACT) if (c) yLines.push({ x1: -17, x2: 17, f: c[0] });
-  mend(34.6, 40.2, 0.44, ridgeX);
+  mend(34.6, 40.2, 0.5, y => ridgeX(y) + 0.55 * Math.sin(y * 1.9), { len: [0.36, 0.95] });
   // the folds of the face come last: a break has the first claim on the mesh
   for (let i = -8; i <= 7; i++) xLines.push({ y1: -1, y2: 42, f: y => foldX(i, y) });
   for (let j = 0; j < 25; j++) yLines.push({ x1: -10, x2: 10, f: x => foldY(j, x), bend: true });
@@ -328,7 +340,7 @@ export function build(scene) {
         if (y < 16.3 && Math.abs(x) < 2.7 && y > 0.8 && g > 0.45) tmpC.set(P.moss[g > 0.58 ? 0 : 1]);
         else tmpC.multiplyScalar(1.1);
       } else {
-        if (ny < -0.45) tmpC.multiplyScalar(0.62);
+        if (ny < -0.8) tmpC.multiplyScalar(0.62);
         for (const c of cracks) if (y > c.y1 && y < c.y2 && Math.abs(x - c.x) < 0.6 && Math.abs(x - c.f(y)) < c.wd(y) * 0.8) tmpC.multiplyScalar(0.42);
       }
     };
@@ -356,8 +368,8 @@ export function build(scene) {
     k.mesh(g, rockMat);
 
     // Snow is a second skin that dips under the rock where it runs out, so its edge is a clean line.
-    const depth = new Float32Array(NX * NY).fill(-1), sp = [], si = [], at = new Int32Array(NX * NY).fill(-1);
-    const pockets = lips.filter(l => !l.quiet && (l.hold ? l.y > 31 && l.out > 0.14 && hash(l.y, 7) < sm(29, 37, l.y) : l.y > 17)).map(l => ({ l, h: l.hold ? 0.1 + 0.22 * hash(l.y, 5) : 0.7, d: l.hold ? 0.06 : 0.2, x1: Math.max(l.x1, -8), x2: Math.min(l.x2, 8) }));
+    const depth = new Float32Array(NX * NY).fill(-1);
+    const pockets = lips.filter(l => !l.quiet && (l.key ? l.y > 28 : l.hold ? l.y > 31 && l.out > 0.14 && hash(l.y, 7) < sm(29, 37, l.y) : l.y > 17)).map(l => ({ l, h: l.key ? 0.13 : l.hold ? 0.1 + 0.22 * hash(l.y, 5) : 0.7, d: l.hold ? 0.06 : 0.2, x1: Math.max(l.x1, -8), x2: Math.min(l.x2, 8) }));
     for (let v = 0; v < NX * NY; v++) {
       const x = px[v], y = Math.min(py[v], peakY(x)), a = Math.abs(x) - halfW(y);
       if (y < 17 || Math.abs(x) > 13) continue;
@@ -369,12 +381,29 @@ export function build(scene) {
       }
       depth[v] = clamp(d, -0.08, a < 0 ? 0.07 : 0.2);
     }
-    for (let q = 0; q < T.length; q += 3) {
-      if (Math.max(depth[T[q]], depth[T[q + 1]], depth[T[q + 2]]) <= 0) continue;
-      for (let c = 0; c < 3; c++) { const v = T[q + c]; if (at[v] < 0) { at[v] = sp.length / 3; const d = Math.max(-0.08, depth[v]); sp.push(px[v], py[v] + Math.max(0, d) * 0.4, pz[v] + d); } si.push(at[v]); }
+    const skin = (depth, rise, color) => {
+      const sp = [], si = [], at = new Int32Array(NX * NY).fill(-1);
+      for (let q = 0; q < T.length; q += 3) {
+        if (Math.max(depth[T[q]], depth[T[q + 1]], depth[T[q + 2]]) <= 0) continue;
+        for (let c = 0; c < 3; c++) { const v = T[q + c]; if (at[v] < 0) { at[v] = sp.length / 3; const d = Math.max(-0.08, depth[v]); sp.push(px[v], py[v] + Math.max(0, d) * rise, pz[v] + d); } si.push(at[v]); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); g.setIndex(si); g.computeVertexNormals();
+      k.mesh(g, toon(color)).userData.prop = true;
+    };
+    skin(depth, 0.4, P.snow);
+    // blue ice in the throat of the chimney, poured from under the upper stone; it keeps clear of the few holds
+    const ice = new Float32Array(NX * NY).fill(-1), shine = ice.slice();
+    for (let v = 0; v < NX * NY; v++) {
+      const x = px[v], y = py[v];
+      if (y < FLOOR2 - 0.5 || y > GOAL2 || Math.abs(x) > 1.7) continue;
+      const u = (GOAL2 - y) / (GOAL2 - FLOOR2), w = 0.5 + 0.55 * Math.sin(Math.PI * Math.min(1, u * 0.75 + 0.1)) + 0.13 * jag(y * 1.6 + (x > 0 ? 30 : 0), 61);
+      let d = Math.min(0.045, 0.22 * (w - Math.abs(x - chimX(y))), 0.2 * (y - FLOOR2 - 0.35 - 0.5 * vnoise(x * 4, 7)));
+      for (const [a, b, q = 0.5] of [...KEYS2, ROTTEN]) d = Math.min(d, 0.25 * (Math.hypot(Math.max(0, Math.abs(x - a) - q / 2), Math.max(0, y > b ? y - b : (b - y) * (a === KEYS2[0][0] ? 0.25 : 0.6))) - 0.1 - 0.12 * vnoise(x * 7, y * 5)));
+      ice[v] = Math.max(-0.08, d);
+      shine[v] = Math.min(d + 0.015, 0.3 * (vnoise(x * 6.5 + 0.4 * jag(y * 1.3, 63), y * 0.55) - 0.68));
     }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si); sg.computeVertexNormals();
-    k.mesh(sg, toon(P.snow)).userData.prop = true;
+    for (let v = 0; v < shine.length; v++) if (shine[v] > 0) shine[v] = ice[v] + 0.015;
+    skin(ice, 0, P.blueIce); skin(shine, 0, '#E9F7FF');
   }
   const gridDepth = k.depthAt;
   k.depthAt = (x, y, r = 0.2) => Math.max(gridDepth(x, y, r), H(x, y), H(x - r, y), H(x + r, y), H(x, y - r), H(x, y + r));
@@ -394,8 +423,8 @@ export function build(scene) {
   }
   const upright = (f, y1, y2, base = () => 0) => { for (let y = y1; y < y2; y += 0.5) { const e = Math.min(y2, y + 0.48); k.hold(f(y), y, f(e), e, H(f(y + 0.2), y + 0.2), 'stone').base = base(y); } };
   upright(y => flakeX(y) - 0.02, 4.25, 7.85);
-  for (const s of [-1, 1]) upright(y => chimX(y) + s * (chimW(y) + 0.02), 28.4, s < 0 ? 33.6 : 34.2);
-  upright(y => crackX(y) + 0.15, 9.6, 15.0, y => (y > 11.2 && y < 13.8 ? 0.12 : 0));
+  for (const s of [-1, 1]) upright(y => chimX(y) + s * (chimW(y) + 0.02), GOAL2, s < 0 ? 33.6 : 34.2);
+  upright(y => crackX(y) + 0.15, 9.6, 11.6);
   const finish = k.ledge(-0.6, 0.55, TOPY, H(0, TOPY - 0.02), 'stone', { kind: 'finish' });
   k.ledge(-16, 16, 0, Math.max(0.3, H(0, 0.15)), 'stone', { cp: 0 });
 
@@ -405,10 +434,10 @@ export function build(scene) {
 
   // ---- marks on the rock: thin shapes laid over it, so they get crisp hand-drawn edges ----
   const marks = { p: [], n: [], c: [] }, nrm = V(0, 0, 0);
-  function markTri(a, b, c, color) {
+  function markTri(a, b, c, color, sure) {
     const z = [a, b, c].map(([x, y]) => H(x, y)), mx = (a[0] + b[0] + c[0]) / 3, my = (a[1] + b[1] + c[1]) / 3;
     const near = [H(mx, my + 0.08), H(mx, my - 0.08), H(mx - 0.08, my), H(mx + 0.08, my)];
-    if (Math.max(...z, ...near) - Math.min(...z, ...near) > 0.075) return;
+    if (!sure && Math.max(...z, ...near) - Math.min(...z, ...near) > 0.075) return;
     [a, b, c].forEach(([x, y], i) => {
       nrm.set(H(x - 0.05, y) - H(x + 0.05, y), H(x, y - 0.05) - H(x, y + 0.05), 0.1).normalize();
       marks.p.push(x, y, z[i] + 0.014); marks.n.push(nrm.x, nrm.y, nrm.z); marks.c.push(color.r, color.g, color.b);
@@ -423,13 +452,26 @@ export function build(scene) {
       markTri([x, y], M[j], M[i], c); markTri(M[i], M[j], A[j], c); markTri(M[i], A[j], A[i], c);
     }
   }
-  function stroke(pts, w, color) {
+  function stroke(pts, w, color, sure) {
     const c = new THREE.Color(color), n = pts.length - 1, L = [], R = [];
     pts.forEach(([x, y], i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n, i + 1)], dx = b[0] - a[0], dy = b[1] - a[1], d = Math.hypot(dx, dy) || 1, q = typeof w === 'function' ? w(i / n) : w * Math.sin(Math.PI * clamp(i / n, 0.04, 0.96)); L.push([x - dy / d * q, y + dx / d * q]); R.push([x + dy / d * q, y - dx / d * q]); });
-    for (let i = 0; i < n; i++) { markTri(L[i], R[i], R[i + 1], c); markTri(L[i], R[i + 1], L[i + 1], c); }
+    for (let i = 0; i < n; i++) { markTri(L[i], R[i], R[i + 1], c, sure); markTri(L[i], R[i + 1], L[i + 1], c, sure); }
   }
   const wander = (x, y, dx, dy, len, jag = 0.7) => { const pts = [[x, y]], st = 0.1; let a = Math.atan2(dy, dx), b = a; for (let i = 0; i < len / st; i++) { if (rand() < 0.35) b = a + (rand() - 0.5) * 2 * jag; x += Math.cos(b) * st; y += Math.sin(b) * st; pts.push([x, y]); } return pts; };
   const wide = y => Math.min(5.2, halfW(y) + 1);
+  // a dark hollow drawn under every edge a hand can hook, a sunlit band on the edge itself
+  const under = (L, w, y0, color) => { const n = Math.max(4, Math.ceil((L.x2 - L.x1) / 0.09)), pts = []; for (let i = 0; i <= n; i++) { const x = lerp(L.x1 + 0.03, L.x2 - 0.03, i / n); pts.push([x, L.f(x) - y0]); } stroke(pts, t => w * Math.min(1, 7 * Math.min(t, 1 - t) + 0.15), color, true); };
+  for (const L of lips) {
+    if (!L.hold || L.bed !== undefined || L.quiet || L.o.cp || L.x2 - L.x1 < 0.25) continue;
+    const c = rockColor((L.x1 + L.x2) / 2, L.y - 0.2, new THREE.Color()), low = L.y < 10;
+    under(L, low ? 0.05 : 0.035, low ? 0.15 : 0.12, c.clone().multiplyScalar(0.55));
+    under(L, L.key ? 0.055 : 0.038, L.key ? 0.06 : 0.045, L.key ? '#FFFFFF' : c.multiplyScalar(1.22));
+  }
+  // chalk where hands have been and boot rubber where feet must go: the same sign in both clean stretches
+  for (const [x, y] of [KEYS1[0], KEYS2[0]]) {
+    for (let i = 0; i < 5; i++) blot(x + rr(-0.3, 0.3), y - rr(0.28, 0.5), rr(0.03, 0.07), '#FFFFFF', { sy: 0.7 });
+    for (let i = 0; i < 5; i++) { const a = x + (i - 2) * 0.09, b = y - rr(0.26, 0.34); stroke([[a, b], [a + 0.02, b - 0.07], [a + 0.01, b - 0.15]], 0.017, '#2E2C36'); }
+  }
   for (const L of lips) { // black streaks where water runs off a ledge
     if (L.x2 - L.x1 < 0.8 || (!L.quiet && rand() < 0.45)) continue;
     for (let i = 0, n = 1 + Math.floor(rand() * 4), x = rr(L.x1 + 0.2, L.x2 - 0.5); i < n; i++, x += rr(0.07, 0.2)) {
@@ -439,6 +481,7 @@ export function build(scene) {
     }
   }
   stroke(wander(-3.6, 3.3, 1, 0.42, 7.6, 0.35), t => 0.035 + 0.02 * Math.sin(t * 40), '#FBF6EA'); // a quartz vein across the slab
+  stroke(Array.from({ length: 32 }, (_, i) => [crackX(12.1 + i * 0.1), 12.1 + i * 0.1]), t => 0.035 * (1 - t) + 0.008, P.ink); // the crack runs on as a closed seam
   stroke(wander(-1.6, 3.8, 1, 0.5, 4.6, 0.4), 0.02, '#FBF6EA');
   for (let i = 0; i < 46; i++) {
     const y = rr(0.6, 39.6), x = rr(-wide(y), wide(y)), rot = y > LY && y < ROOF0, a = rot ? rr(-1.9, -1.2) : rr(-2.1, -1.0), len = rr(0.5, 1.7), pts = wander(x, y, Math.cos(a), Math.sin(a), len);
@@ -476,7 +519,7 @@ export function build(scene) {
     k.hold(x - 0.06, y - 0.42, x + 0.06, y - 0.42, z + 0.03, 'metal', { mover: mv }).base = 0;
   }
   for (const y of [3.4, 5.6, 7.8]) bolt(1.55, y);
-  for (const y of [10.4, 11.6, 12.8, 14.0]) piton(crackX(y), y);
+  for (const y of [10.4, 11.4]) piton(crackX(y), y);
   bolt(1.4, 21.15, true, true);
   quickdraw(-0.9, 25.1, '#3D5AFE', 0); quickdraw(1.1, 24.1, '#FFE14D', 2); quickdraw(0.1, 23.0, '#00C48C', 4);
   { // a rusty old bolt that pops
@@ -495,23 +538,27 @@ export function build(scene) {
 
   // rock flakes in the rotten band that shake loose and go
   const flakes = [];
-  for (let i = 0, tries = 0; i < 11 && tries < 400; tries++) {
-    const y = rr(LY + 1.35, ROOF0 - 0.1), w = rr(0.42, 0.72), h = rr(0.3, 0.52), x = rr(-halfW(y) + 0.6, halfW(y) - 0.6);
-    const near = flakes.some(f => Math.hypot((f.ax + f.bx) / 2 - x, f.ay - y) < 0.95) || lips.some(l => l.y > LY + 0.6 && x > l.x1 - 0.1 && x < l.x2 + 0.1 && Math.abs(l.f(x) - y) < 0.14);
-    if (near || Math.hypot(x + 1.2, y - 19.9) < 0.6) continue;
-    i++;
-    const z = Math.max(H(x, y - 0.05), H(x - w / 3, y - h / 2), H(x + w / 3, y - h / 2)), tilt = rr(-0.12, 0.12);
+  const flake = (i, x, y, w, h, z, tilt, back) => {
     const W = w / 2, T = h / 2, low = [[[0.96, 0.1], [0.5, -0.35], [0.3, -1], [-0.3, -0.7], [-0.9, -0.5]], [[0.8, -0.6], [0.1, -0.75], [-0.35, -1], [-0.7, -0.3]], [[0.95, -0.35], [0.4, -0.6], [0.05, -1], [-0.8, -0.8], [-1.04, 0]], [[0.75, 0], [0.62, -0.8], [-0.15, -1], [-0.55, -0.2]]][i % 4];
     const out = [[-W, T], [-W * 0.3, T * 0.94], [W * 0.35, T * 1.05], [W, T * 0.95], ...low.map(([a, b]) => [a * W * rr(0.92, 1.08), b * T * rr(0.9, 1.1)])].reverse();
     const m = k.mesh(paint(plate(out, 0.17, { bevel: 0.022 }), (a, b, c, nx, ny) => (ny > 0.6 ? '#FFDDAE' : nx > 0.5 || ny < -0.4 ? '#A8683A' : b > h * 0.12 + a * 0.3 ? '#EDB67C' : '#E2A268')), paintMat());
     m.position.set(x, y - h / 2, z + 0.03); m.rotation.z = tilt;
     const dx = w * 0.36, top = h / 2 - 0.02, c = Math.cos(tilt), s = Math.sin(tilt), at = q => [x + q * c - top * s, y - h / 2 + q * s + top * c];
-    const hd = k.hold(...at(-dx), ...at(dx), z + 0.1, 'stone', { kind: 'loose' });
+    const hd = k.hold(...at(-dx), ...at(dx), z + 0.1, 'stone', { kind: 'loose', back });
     hd.base = 0; k.looseMesh(hd, m); flakes.push(hd);
+  };
+  for (let i = 0, tries = 0; i < 11 && tries < 400; tries++) {
+    const y = rr(LY + 1.35, ROOF0 - 0.1), w = rr(0.42, 0.72), h = rr(0.3, 0.52), x = rr(-halfW(y) + 0.6, halfW(y) - 0.6);
+    const near = flakes.some(f => Math.hypot((f.ax + f.bx) / 2 - x, f.ay - y) < 0.95) || lips.some(l => l.y > LY + 0.6 && x > l.x1 - 0.1 && x < l.x2 + 0.1 && Math.abs(l.f(x) - y) < 0.14);
+    if (near || Math.hypot(x + 1.2, y - 19.9) < 0.6) continue;
+    i++;
+    flake(i, x, y, w, h, Math.max(H(x, y - 0.05), H(x - w / 3, y - h / 2), H(x + w / 3, y - h / 2)), rr(-0.12, 0.12));
   }
 
+  flake(0, ...ROTTEN, 0.46, 0.38, H(...ROTTEN), 0.06, 6); // the one in the chimney freezes back on
+
   // blocks jammed in the chimney
-  for (const [y, s, seed] of [[30.15, 1.1, 3], [32.3, 0.95, 8]]) {
+  for (const [y, s, seed] of [[FLOOR2 - 0.42, 1.25, 3], [GOAL2 - 0.48, 1.1, 8]]) {
     const x = chimX(y), z = H(x + 0.2, y) + 0.12;
     solid.push(tint(place(rock(seed, { detail: 5, flat: 9, lump: 0.6, angle: 0.4 }), x, y, z, { sx: 1.5 * s, sy: 0.78, sz: 0.74, rz: 0.12 * (seed - 5) / 3 }), '#A7AEBB', { growth: P.snow, amount: 0.45, blotch: 0.08 }));
   }
@@ -552,7 +599,7 @@ export function build(scene) {
   const grass = [[], [], []], cush = [[], [], []], stars = [];
   for (const L of shelves) {
     if (L.quiet || L.y > 33 || (L.y > 16.4 && L.y < ROOF0 && rand() < 0.8)) continue;
-    const thin = L.y > 24 ? 0.4 : 1, big = L === lips.find(q => q.o.cp === 1);
+    const thin = L.y > 24 ? 0.4 : 1, big = L === lips.find(q => q.o.cp === 2);
     for (let i = 0, n = big ? 12 : 3; i < n; i++) {
       if (rand() > 0.62 * thin) continue;
       const u = rand() < 0.5 ? rand() * 0.24 : 1 - rand() * 0.24, p = on(L, big ? rand() : u, 0.5), q = rand();
@@ -562,8 +609,8 @@ export function build(scene) {
       else for (let j = 0; j < 2; j++) stars.push({ x: p.x + j * 0.17 - 0.08, y: p.y, z: p.z, s: rr(0.45, 0.75), rz: rr(-0.25, 0.25) });
     }
   }
-  for (let y = 9.9; y < 15.2; y += rr(0.45, 1.0)) { const f = crackX(y), z = H(f, y) + 0.1; rand() < 0.6 ? grass[1].push({ x: f, y, z, s: rr(0.5, 0.8), rx: 0.7 }) : cush[1].push({ x: f, y: y - 0.05, z: z - 0.02, s: 0.24, rx: 0.8 }); }
-  for (const [x, y] of [[-2.05, LY], [2.3, LY], [-1.72, 11.3], [1.95, 12.2]]) for (let j = 0; j < 3; j++) stars.push({ x: x + j * 0.16, y, z: H(x + j * 0.16, y - 0.03) - 0.1, s: rr(0.5, 0.78), rz: rr(-0.3, 0.3) });
+  for (let y = 9.9; y < 11.8; y += rr(0.45, 1.0)) { const f = crackX(y), z = H(f, y) + 0.1; rand() < 0.6 ? grass[1].push({ x: f, y, z, s: rr(0.5, 0.8), rx: 0.7 }) : cush[1].push({ x: f, y: y - 0.05, z: z - 0.02, s: 0.24, rx: 0.8 }); }
+  for (const [x, y] of [[-2.05, LY], [2.3, LY], [-1.72, 11.3], [1.2, PY]]) for (let j = 0; j < 3; j++) stars.push({ x: x + j * 0.16, y, z: H(x + j * 0.16, y - 0.03) - 0.1, s: rr(0.5, 0.78), rz: rr(-0.3, 0.3) });
   grass.forEach((g, i) => scatter(k, GRASS[i], g, { prop: true, shadow: false, sway: (t, it, j) => 0.07 * Math.sin(t * 2.1 + it.x * 2 + j) + 0.2 * gustAt(t) * sm(18, 30, it.y) }));
   cush.forEach((c, i) => scatter(k, CUSH[i], c, { prop: true, shadow: false }));
   scatter(k, edelweiss, stars, { prop: true, shadow: false, sway: (t, it, j) => 0.06 * Math.sin(t * 1.7 + j) });
@@ -587,7 +634,7 @@ export function build(scene) {
     const ice = [2, 5].map(s => paint(rough(turned([[0, -1], [0.022, -0.8], [0.045, -0.55], [0.06, -0.5], [0.075, -0.22], [0.12, -0.06], [0.14, 0]], 9), { amount: 0.05, size: 0.3, seed: s, angle: 1 }), (x, y, z, nx) => (nx < -0.3 ? '#FFFFFF' : nx > 0.5 ? '#8FC4EE' : P.ice))), items = [[], []];
     const hang = (f, x1, x2, n, big) => { for (let i = 0; i < n; i++) { const x = lerp(x1, x2, (i + rand()) / n), y = f(x), c = Math.sin(i * 1.9 + x1) * 0.5 + 0.5, l = big * (0.25 + 0.75 * c * rand()); items[i % 2].push({ x, y: y + 0.03, z: H(x, y + 0.06) - 0.07, sx: 0.32 + l * 0.35, sy: l, sz: 0.32 + l * 0.35 }); } };
     hang(ROOFS[0].f, -2.9, -1.5, 9, 0.5); hang(ROOFS[0].f, 1.5, 2.4, 6, 0.42); hang(ROOFS[1].f, -0.7, 0.5, 8, 0.5); hang(ROOFS[1].f, 2.0, 3.1, 8, 0.55); hang(ROOFS[2].f, -2.5, -1.6, 6, 0.36); hang(ROOFS[2].f, 0.2, 1.0, 5, 0.32); hang(ROOFS[2].f, 2.2, 3.4, 8, 0.6);
-    for (const y of [30.15, 32.3]) hang(() => y - 0.24, chimX(y) - 0.45, chimX(y) + 0.45, 6, 0.3);
+    for (const y of [FLOOR2 - 0.42, GOAL2 - 0.48]) hang(() => y - 0.24, chimX(y) - 0.45, chimX(y) + 0.45, 6, 0.3);
     items.forEach((it, i) => scatter(k, ice[i], it, { prop: true, shadow: false }));
   }
 
@@ -922,11 +969,12 @@ export function build(scene) {
     name: 'MOUNTAIN',
     checkpoints: [
       { name: 'BASE', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
+      { name: 'HEADWALL', y: PY, grips: [[-0.06, 13.42], [0.14, 13.42], [0.3, PY], [-0.3, PY]] },
       { name: 'LEDGE', y: LY, grips: [[-0.35, LY + 1.0], [0.35, LY + 1.0], [0.3, LY], [-0.3, LY]] },
       { name: 'ROOF', y: RY, grips: [[-0.35, RY + 1.0], [0.35, RY + 1.0], [0.3, RY], [-0.3, RY]] },
     ],
     sections: [
-      { name: 'BOULDERS', y: 0 }, { name: 'SLAB', y: 2.6 }, { name: 'CRACK', y: 9.6 }, { name: 'LEDGE', y: 15.2 },
+      { name: 'BOULDERS', y: 0 }, { name: 'SLAB', y: 2.6 }, { name: 'CRACK', y: 9.6 }, { name: 'HEADWALL', y: PY }, { name: 'LEDGE', y: 15.2 },
       { name: 'ROTTEN BAND', y: 16.8 }, { name: 'ROOF', y: ROOF0 }, { name: 'CHIMNEY', y: 28.4 }, { name: 'ARETE', y: 34.2 }, { name: 'SUMMIT', y: 39.2 },
     ],
     finish, top: TOPY + 1, bounds: [-4, 4],
