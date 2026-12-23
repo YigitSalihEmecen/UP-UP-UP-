@@ -592,7 +592,7 @@ export function build(scene) {
     const mull = [blockAt(-0.21, 0.21, 0, H, -0.5, -0.03, C.aluDark), ridge([[0, 0], [0, H]], 0.24, 0.1, C.chrome, { z: -0.029, amp: 1 })];
     for (const s of [-1, 1]) mull.push(flat([[s * 0.175, 0], [s * 0.175, H]], 0.045, C.alu, { z: -0.028 }));
     for (let f = 0; f < 7; f++) mull.push(ridge([[0, f * FH + 1.5], [0, f * FH + 2.6]], 0.246, 0.1025, '#F4FAFF', { z: -0.029, amp: 1 }));
-    for (let f = 1; f < 7; f++) mull.push(blockAt(-0.15, 0.15, f * FH - 0.17, f * FH + 0.13, -0.05, 0.085, C.aluLight), ridge([[-0.09, f * FH - 0.1], [0, f * FH + 0.03], [0.09, f * FH - 0.1]], 0.07, 0.008, C.gold, { z: 0.086 }));
+    for (let f = 1; f < 7; f++) if (f !== 4) mull.push(blockAt(-0.15, 0.15, f * FH - 0.17, f * FH + 0.13, -0.05, 0.085, C.aluLight), ridge([[-0.09, f * FH - 0.1], [0, f * FH + 0.03], [0.09, f * FH - 0.1]], 0.07, 0.008, C.gold, { z: 0.086 }));
     scatter(k, join(mull), [1, 3, 5, 7].map(i => ({ x: -6 + 1.5 * i, y: TY, z: SZ + 0.03 })), { mat: M.metal });
     for (let i = 0; i <= 8; i++) {
       const x = piers[i / 2]?.x ?? -6 + 1.5 * i;
@@ -606,7 +606,7 @@ export function build(scene) {
       put(at(ball(0.07, C.gold, 1, 1, 0.5), x, TOP - 0.76, PF + 0.11));
     }
     // the shaft steps in twice on its way up
-    for (const s of [-1, 1]) for (const [w, h, z] of [[1.9, 17.4, 0.28], [1.0, 22.8, 0.12]]) {
+    for (const s of [-1, 1]) for (const [w, h, z] of [[1.9, 17.4, 0.28], [1.0, 25.6, 0.12]]) {
       const [a, b] = s < 0 ? [-SX - w, -SX + 0.02] : [SX - 0.02, SX + w];
       stone(a, b, TY, h, -9, z, C.lime, 0.03);
       stone(a - 0.05, b + 0.05, h, h + 0.22, -9.1, z + 0.08, C.limeLight, 0.03);
@@ -618,14 +618,16 @@ export function build(scene) {
   const shaftPlan = [
     ['sth', 'st', 'ah', 'st', 'sth', 's', 's', 's'],
     ['stp', 'sth', 'a', 's', 'st', '', '', ''],
-    ['sh', 'sth', 'st', 'sth', 'stp', 's', 's', 's'],
-    ['sth', 'ath', 'w', 'w', 'w', 'w', 'h', 'h'],
-    ['w', 'w', 'w', 'w', 'w', 'st', 'sth', 'stp'],
+    ['sh', 'sth', 'sth', 'sth', 'sthp', 'sh', 'sh', 'sh'],
+    ['w', 'wa', 'w', 'w', 'w', 'w', 'w', 'w'],
+    ['wt', 'wt', 'wt', 'wt', 'wt', 'st', 'sth', 'stp'],
     ['', '', 'p', 't', 'L', 'at', 'Lh', 'st'],
     ['', '', 'stp', 'L', 'st', 's', 'Lt', ''],
   ];
-  const ROOMS = { '0,1': 'typist', '2,3': 'caller', '3,6': 'reader', '5,2': 'cat' }, rooms = {};
-  const frames = { t: [], n: [] }, sills = [], heads = [], boxes = [], blooms = [], stems = [];
+  const CUPS = [[-0.47, 22.0, 1], [0.72, 21.15]];
+  const ROOMS = { '0,1': 'typist', '2,3': 'caller', '4,6': 'reader', '5,2': 'cat' }, rooms = {};
+  const WET = 3; // the floor the washers have just finished: no rail, no lintel, no clip sticks out of it
+  const flush4 = [], frames = { t: [], n: [] }, sills = [], heads = [], boxes = [], blooms = [], stems = [];
   shaftPlan.forEach((row, f) => {
     const y0 = TY + f * FH;
     row.forEach((code, j) => {
@@ -634,21 +636,20 @@ export function build(scene) {
       if (room) { rooms[room] = { x: b, y: y1 }; put(tint(at(new THREE.PlaneGeometry(1.08, 1.94), b, y0 + 1.95, 0.31), { typist: '#E9A95C', caller: '#5F8FC4', reader: '#D98F5C', cat: '#7FA6C9' }[room]), 'prop'); }
       else pane(b - 0.54, b + 0.54, y1, y0 + 2.92, GZ, cell);
       (code.includes('t') ? frames.t : frames.n).push({ x: b, y: y1, z: GZ });
-      if (f < 6) heads.push({ x: b, y: y0 + 2.95, z: SZ });
+      if (f < 6) (f === WET ? flush4 : heads).push({ x: b, y: y0 + 2.95, z: SZ });
       if (code.includes('L')) looseSill(b - 0.55, b + 0.55, y1, SZ - 0.02);
       else sills.push({ x: b, y: y1, z: SZ });
       if (code.includes('a')) acUnit(b, y1, SZ - 0.06);
       else if (code.includes('s')) ledge(b - 0.5, b + 0.5, y1, SZ + 0.075, 'metal');
       if (code.includes('t')) ledge(b - 0.5, b + 0.5, y0 + 1.98, SZ + 0.045, 'metal');
-      if (code.includes('h') && f < 6) ledge(b - 0.5, b + 0.5, y0 + 2.98, SZ + 0.06, 'metal');
-      if (code === 'w' && f === 3) { // brass guard rail: the step up to the gondola
-        const y = y1 + 0.34;
-        put(tube([[b - 0.52, y - 0.025, SZ + 0.1], [b + 0.52, y - 0.025, SZ + 0.1]], 0.026, C.cab));
-        for (const s of [-1, 1]) put(tube([[b + s * 0.5, y1, SZ + 0.05], [b + s * 0.5, y - 0.06, SZ + 0.06], [b + s * 0.49, y - 0.025, SZ + 0.1]], 0.02, C.bronze));
-        ledge(b - 0.48, b + 0.48, y, SZ + 0.1, 'metal');
+      if (code.includes('h') && f < 6) ledge(b - 0.5, b + 0.5, y0 + 2.98, SZ + 0.06, 'metal', f === WET - 1 ? { cp: 2 } : {});
+      if (j === 4 && f === WET || (j === 3 || j === 4) && f === WET + 1) { // brass guard rails, below the wet floor and above it
+        const bars = f === WET ? [y1 + 0.34] : [y1 + 0.34, y1 + 0.68], top = bars.at(-1);
+        for (const y of bars) { put(tube([[b - 0.52, y - 0.025, SZ + 0.1], [b + 0.52, y - 0.025, SZ + 0.1]], 0.026, C.cab)); ledge(b - 0.48, b + 0.48, y, SZ + 0.1, 'metal'); }
+        for (const s of [-1, 1]) put(tube([[b + s * 0.5, y1, SZ + 0.05], [b + s * 0.5, top - 0.06, SZ + 0.06], [b + s * 0.49, top - 0.025, SZ + 0.1]], 0.02, C.bronze));
       }
       if (code.includes('p')) pigeons.push([b + 0.25, y1, SZ + 0.02]);
-      if (!/[sLap]/.test(code) && !room && f < 6 && rand() < 0.5) {
+      if (!/[sLap]/.test(code) && !room && f < 6 && rand() < 0.5 && !((j === 3 || j === 4) && (f === WET || f === WET + 1))) {
         boxes.push({ x: b, y: y1, z: SZ + 0.05, color: ['#fff', '#D8E8F0'][boxes.length % 2] });
         const v = Math.floor(rand() * 4);
         for (let i = 0; i < 4; i++) stems.push({ x: b - 0.31 + i * 0.205 + (rand() - 0.5) * 0.05, y: y1 + 0.2, z: SZ + 0.05, sx: 0.32, sy: 0.24 + rand() * 0.1, sz: 0.26, ry: rand() * 6 });
@@ -660,6 +661,7 @@ export function build(scene) {
     const frame = t => { const G = [flat([[-0.54, 1.9], [0.54, 1.9]], 0.08, C.aluDark, { z: 0.006 })]; for (const s of [-1, 1]) G.push(flat([[s * 0.52, 0], [s * 0.52, 1.9]], 0.045, C.aluDark, { z: 0.006 })); G.push(t ? at(carve(moulding([[0, -0.035], [0.13, -0.03], [0.165, 0.0], [0.165, 0.025], [0, 0.025]], 1.08), C.chrome), 0, 0.975, 0) : flat([[-0.54, 0.97], [0.54, 0.97]], 0.05, C.alu, { z: 0.006 })); return join(G); };
     for (const q of ['t', 'n']) scatter(k, frame(q === 't'), frames[q], { mat: M.metal });
     scatter(k, carve(moulding([[0, -0.07], [0.045, -0.05], [0.075, -0.035], [0.075, 0], [-0.13, 0]], 1.09, { depth: 0.16 }), C.aluLight), sills, { mat: M.metal });
+    scatter(k, blockAt(-0.545, 0.545, -0.05, 0.1, -0.14, 0.012, C.alu, 0.004), flush4, { mat: M.metal });
     scatter(k, carve(moulding([[0.0, -0.05], [0.03, -0.04], [0.06, 0], [0.06, 0.03], [-0.1, 0.03]], 1.09), C.alu), heads, { mat: M.metal });
     for (const [key, items] of Object.entries(panels)) scatter(k, key.endsWith('b') ? spandrelGeo(+key[0], 1.5, 0.8) : spandrelGeo(+key[0], 1.08, 0.88), items, { mat: M.metal });
     const G = [blockAt(-0.43, 0.43, 0, 0.13, -0.08, 0.09, '#A8623E', 0.02), blockAt(-0.45, 0.45, 0.12, 0.155, -0.09, 0.105, '#C57F52', 0.014)];
@@ -756,6 +758,13 @@ export function build(scene) {
     k.anim((dt, t) => { bucket.rotation.z = sin(t * 1.15) * 0.05 + gustAt(t) * 0.07; });
   }
 
+  // ---- the wet floor: nothing left on the glass but the washers' suction handles, one of them brass ----
+  {
+    const cup = c => { const G = [], bar = c === C.gold; for (const s of [-1, 1]) G.push(at(lathe([[0.105, 0], [0.115, 0.012], [0.1, 0.03], [0.05, 0.055], [0.045, 0.1], [0, 0.1]], bar ? '#8E2F2A' : '#39415A', 18), s * 0.115, -0.1, 0, { rx: PI / 2 }), at(blockAt(-0.03, 0.03, -0.11, -0.02, 0.06, 0.15, c, 0.012), s * 0.115, 0, 0)); G.push(blockAt(-0.17, 0.17, -0.05, 0, 0.07, 0.155, c, 0.012)); return G; };
+    for (const [x, y, key] of CUPS) { put(at(join(cup(key ? C.gold : C.steel)), x, y, GZ)); ledge(x - 0.15, x + 0.15, y, GZ + 0.14, 'metal'); }
+  }
+  flush();
+
   // ---- the window washers' gondola: swings across the soaped glass ----
   {
     const GX = 0, GY = 27.9, ZC = SZ + 0.47;
@@ -768,30 +777,30 @@ export function build(scene) {
     metal(-0.5, 0.5, 28.15, 28.22, ZC - 0.05, ZC + 0.05, C.cab, 0.02);
     for (const s of [-1, 1]) put(at(ball(0.05, C.steel), s * 0.5, 28.185, ZC));
     ledge(-0.46, 0.46, 28.22, ZC + 0.03, 'metal');
-    const mv = k.mover(GX, GY, t => 0.42 * sin(t * 1.1)), g = mv.group, Z1 = SZ + 0.24, Z2 = SZ + 0.78, G = [];
+    const mv = k.mover(GX, GY, t => 0.26 * sin(t * 1.3)), g = mv.group, Z1 = SZ + 0.24, Z2 = SZ + 0.78, G = [];
     const add = q => G.push(at(q, -GX, -GY, 0)), bar = (a, b, r = 0.024, c = C.chrome) => add(tube([a, b], r, c));
-    for (let i = 0; i < 4; i++) add(at(carve(block(1.94, 0.04, (Z2 - Z1) / 4 - 0.012, { bevel: 0.01 }), i % 2 ? '#B9824A' : '#C9965A'), 0, 21.7, Z1 + (Z2 - Z1) * (i + 0.5) / 4));
-    for (const z of [Z1 + 0.03, Z2 - 0.05]) add(blockAt(-0.97, 0.97, 21.61, 21.68, z - 0.025, z + 0.025, C.steel, 0.012));
-    add(blockAt(-0.97, 0.97, 21.64, 22.0, Z1, Z1 + 0.03, C.cab, 0.014));
-    for (const s of [-1, 1]) add(at(carve(plate([[-Z2, 21.62], [-Z1, 21.62], [-Z1, 22.0], [-Z1 - 0.08, 22.06], [-Z2 + 0.08, 22.06], [-Z2, 22.0]], 0.035), C.cab), s * 0.985, 0, 0, { ry: PI / 2 }));
-    for (const x of [-0.95, -0.32, 0.32, 0.95]) for (const z of [Z1 + 0.05, Z2 - 0.05]) bar([x, 21.72, z], [x, 22.72, z], 0.02);
-    for (const z of [Z1 + 0.05, Z2 - 0.05]) for (const y of [22.36, 22.72]) bar([-0.98, y, z], [0.98, y, z], 0.026);
+    for (let i = 0; i < 4; i++) add(at(carve(block(1.94, 0.04, (Z2 - Z1) / 4 - 0.012, { bevel: 0.01 }), i % 2 ? '#B9824A' : '#C9965A'), 0, 24.7, Z1 + (Z2 - Z1) * (i + 0.5) / 4));
+    for (const z of [Z1 + 0.03, Z2 - 0.05]) add(blockAt(-0.97, 0.97, 24.61, 24.68, z - 0.025, z + 0.025, C.steel, 0.012));
+    add(blockAt(-0.97, 0.97, 24.64, 25., Z1, Z1 + 0.03, C.cab, 0.014));
+    for (const s of [-1, 1]) add(at(carve(plate([[-Z2, 24.62], [-Z1, 24.62], [-Z1, 25.], [-Z1 - 0.08, 25.06], [-Z2 + 0.08, 25.06], [-Z2, 25.]], 0.035), C.cab), s * 0.985, 0, 0, { ry: PI / 2 }));
+    for (const x of [-0.95, -0.32, 0.32, 0.95]) for (const z of [Z1 + 0.05, Z2 - 0.05]) bar([x, 24.72, z], [x, 25.72, z], 0.02);
+    for (const z of [Z1 + 0.05, Z2 - 0.05]) for (const y of [25.36, 25.72]) bar([-0.98, y, z], [0.98, y, z], 0.026);
     for (const s of [-1, 1]) {
-      bar([s * 0.95, 22.72, Z1 + 0.05], [s * 0.95, 22.72, Z2 - 0.05], 0.024);
-      add(at(lathe([[0, 0], [0.13, 0], [0.13, 0.03], [0.09, 0.05], [0.09, 0.19], [0.13, 0.21], [0.13, 0.24], [0, 0.24]], C.red, 16), s * 0.78 - 0.12, 21.98, ZC, { rz: -PI / 2 })); // hoist drum
-      add(at(lathe([[0.1, 0.05], [0.105, 0.12], [0.1, 0.19]], '#E2C489', 14), s * 0.78 - 0.12, 21.98, ZC, { rz: -PI / 2 })); add(blockAt(s * 0.78 - 0.15, s * 0.78 + 0.15, 21.72, 21.88, ZC - 0.1, ZC + 0.1, C.steel, 0.02));
-      add(tube([[s * 0.95, 22.7, ZC], [s * 0.505, 25.2, ZC], [s * 0.07, 27.72, ZC]], 0.02, '#E2C489'));
-      add(at(lathe([[0.03, -0.06], [0.045, -0.03], [0.045, 0.03], [0.03, 0.06]], C.gold, 10), s * 0.945, 22.78, ZC));
-      k.hold(s * 0.95, 22.85, s * 0.12, 27.5, ZC + 0.02, 'plastic', { mover: mv });
+      bar([s * 0.95, 25.72, Z1 + 0.05], [s * 0.95, 25.72, Z2 - 0.05], 0.024);
+      add(at(lathe([[0, 0], [0.13, 0], [0.13, 0.03], [0.09, 0.05], [0.09, 0.19], [0.13, 0.21], [0.13, 0.24], [0, 0.24]], C.red, 16), s * 0.78 - 0.12, 24.98, ZC, { rz: -PI / 2 })); // hoist drum
+      add(at(lathe([[0.1, 0.05], [0.105, 0.12], [0.1, 0.19]], '#E2C489', 14), s * 0.78 - 0.12, 24.98, ZC, { rz: -PI / 2 })); add(blockAt(s * 0.78 - 0.15, s * 0.78 + 0.15, 24.72, 24.88, ZC - 0.1, ZC + 0.1, C.steel, 0.02));
+      add(tube([[s * 0.95, 25.7, ZC], [s * 0.505, 26.7, ZC], [s * 0.07, 27.72, ZC]], 0.02, '#E2C489'));
+      add(at(lathe([[0.03, -0.06], [0.045, -0.03], [0.045, 0.03], [0.03, 0.06]], C.gold, 10), s * 0.945, 25.78, ZC));
+      k.hold(s * 0.95, 25.85, s * 0.12, 27.5, ZC + 0.02, 'plastic', { mover: mv });
     }
-    const pail = (x, z, c) => { add(at(lathe([[0, 0], [0.1, 0], [0.135, 0.25], [0.145, 0.26], [0.125, 0.26], [0.12, 0.2], [0, 0.2]], c, 16), x, 21.72, z)); for (let i = 0; i < 5; i++) add(at(ball(0.045, '#F4FBFF', 1, 0.9, 1, 10), x + cos(i * 1.3) * 0.06, 21.96 + (i % 2) * 0.03, z + sin(i * 1.3) * 0.06)); add(at(carve(new THREE.TorusGeometry(0.135, 0.009, 5, 14, PI), C.steel, { soft: true }), x, 21.97, z, { rx: 0.9 })); };
+    const pail = (x, z, c) => { add(at(lathe([[0, 0], [0.1, 0], [0.135, 0.25], [0.145, 0.26], [0.125, 0.26], [0.12, 0.2], [0, 0.2]], c, 16), x, 24.72, z)); for (let i = 0; i < 5; i++) add(at(ball(0.045, '#F4FBFF', 1, 0.9, 1, 10), x + cos(i * 1.3) * 0.06, 24.96 + (i % 2) * 0.03, z + sin(i * 1.3) * 0.06)); add(at(carve(new THREE.TorusGeometry(0.135, 0.009, 5, 14, PI), C.steel, { soft: true }), x, 24.97, z, { rx: 0.9 })); };
     pail(-0.42, ZC, '#3E8FA8'); pail(-0.12, ZC - 0.06, C.cab);
-    add(at(join([tube([[0, 0, 0], [0, 0.66, 0]], 0.016, C.wood), blockAt(-0.17, 0.17, 0.64, 0.69, -0.025, 0.025, C.chrome, 0.01), blockAt(-0.18, 0.18, 0.68, 0.72, -0.008, 0.012, C.ink, 0.003)]), 0.36, 21.74, Z1 + 0.12, { rz: -0.42 }));
-    add(at(join([ball(0.07, '#FFD15C', 1.3, 0.7, 0.9), blockAt(-0.09, 0.09, -0.2, 0.02, -0.012, 0.012, '#FFF6EA', 0.006)]), 0.2, 22.74, Z2 - 0.05, { rz: 0.1 })); // sponge and rag on the rail
+    add(at(join([tube([[0, 0, 0], [0, 0.66, 0]], 0.016, C.wood), blockAt(-0.17, 0.17, 0.64, 0.69, -0.025, 0.025, C.chrome, 0.01), blockAt(-0.18, 0.18, 0.68, 0.72, -0.008, 0.012, C.ink, 0.003)]), 0.36, 24.74, Z1 + 0.12, { rz: -0.42 }));
+    add(at(join([ball(0.07, '#FFD15C', 1.3, 0.7, 0.9), blockAt(-0.09, 0.09, -0.2, 0.02, -0.012, 0.012, '#FFF6EA', 0.006)]), 0.2, 25.74, Z2 - 0.05, { rz: 0.1 })); // sponge and rag on the rail
     show(G, g);
-    sign(-0.97, 0.97, 21.62, 22.02, Z2 - 0.03, Z2 + 0.004, textTex(512, 104, C.cab, C.ink, 'SKY WASH CO.', 50, { spacing: 6, border: C.ink }), C.cab, g, [GX, GY]);
-    k.hold(-0.95, 22.75, 0.95, 22.75, Z2 - 0.03, 'metal', { mover: mv });
-    k.hold(-0.98, 22.02, 0.98, 22.02, Z2, 'metal', { mover: mv });
+    sign(-0.97, 0.97, 24.62, 25.02, Z2 - 0.03, Z2 + 0.004, textTex(512, 104, C.cab, C.ink, 'SKY WASH CO.', 50, { spacing: 6, border: C.ink }), C.cab, g, [GX, GY]);
+    k.hold(-0.95, 25.75, 0.95, 25.75, Z2 - 0.03, 'metal', { mover: mv });
+    k.hold(-0.98, 25.02, 0.98, 25.02, Z2, 'metal', { mover: mv });
   }
   flush();
 
@@ -817,7 +826,7 @@ export function build(scene) {
   }
   run([[0.02, -0.12], [0.08, -0.09], [0.1, -0.06], [0.1, 0.04], [-0.42, 0.04]], -SX - 0.08, SX + 0.08, PAR, SZ, C.limeLight, 'stone', 0.44);
   k.solidBox(-SX, SX, DY, PAR + 0.04, SZ + 0.08);
-  ledge(-SX, SX, PAR + 0.04, SZ + 0.08, 'stone', { cp: 2 });
+  ledge(-SX, SX, PAR + 0.04, SZ + 0.08, 'stone', { cp: 3 });
   {
     const FZ = 0.78, IRON = '#3E475C', y1 = PAR + 1.78, bar = [], post = [];
     for (let i = 0; i <= 45; i++) { const x = -6.12 + i * 0.272; (i % 4 ? bar : post).push({ x, y: PAR + 0.04, z: FZ }); }
@@ -870,7 +879,7 @@ export function build(scene) {
     const lip = i ? 0.14 : 0.3;
     run([[0.0, -0.1], [lip * 0.4, -0.08], [lip * 0.55, -0.02], [lip, 0.0], [lip, 0.12], [-0.6, 0.12]], -t.w - 0.1, t.w + 0.1, t.y2, 0, C.limeLight, 'stone', 1);
     stone(-t.w - 0.1, t.w + 0.1, t.y2, t.y2 + 0.115, -8.1 + i, -0.5, C.limeLight);
-    ledge(-t.w, t.w, t.y2 + 0.12, lip - 0.02, 'stone');
+    ledge(-t.w, t.w, t.y2 + 0.12, lip - 0.02, 'stone', i === 2 ? { cp: 4 } : {});
     if (!i) { put(at(carve(moulding([[0, -0.06], [0.2, -0.04], [0.26, 0], [0.26, 0.04], [0, 0.04]], 2 * t.w), C.alu), 0, 35.16, 0)); ledge(-t.w + 0.05, t.w - 0.05, 35.2, 0.24, 'metal'); }
     for (const x of t.ribs) { // a fin like a drawn sword: stepped shoulders, chrome spine, feathered tip
       const h = t.y2 - t.y1;
@@ -920,6 +929,7 @@ export function build(scene) {
   }
   flush();
 
+  const HEADS = [[0.35, 42.0, 1], [-0.7, 41.85]];
   // =========================================================
   // THE MAST: winged drum, the 102nd floor ring and its dirigible dock, dome, antenna
   // =========================================================
@@ -930,27 +940,39 @@ export function build(scene) {
     for (let i = 0; i < u.count; i++) u.setXY(i, 0.38 + u.getX(i) * 0.115, 0.01 + u.getY(i) * 0.23);
     put(at(drum, 0, CTOP + H / 2, MZ), 'glass');
     metal(-1.3, 1.3, CTOP, OBS - 0.1, MZ - 1.2, MZ - 0.2, C.aluDark);
-    for (let i = -7; i <= 7; i++) { const th = i * 0.18, big = i % 3 === 0; put(at(ridge([[0, 0], [0, H - 0.34]], big ? 0.15 : 0.06, big ? 0.13 : 0.05, big ? C.chrome : C.alu, { amp: 1 }), MR * sin(th), CTOP, MZ + MR * cos(th), { ry: th })); }
-    for (const y of [39.5, 41.0, 42.15]) {
-      put(at(lathe([[MR - 0.02, -0.16], [MR + 0.05, -0.12], [MR + 0.07, -0.04], [MR + 0.12, -0.02], [MR + 0.12, 0.05], [MR - 0.02, 0.05]], C.aluLight, 48), 0, y, MZ));
-      ledge(-0.55, 0.55, y + 0.05, 0.1, 'metal');
-      for (let q = -2; q <= 2; q++) put(at(ridge([[0, -0.03], [0, -0.42 + abs(q) * 0.1]], 0.2, 0.05, q % 2 ? C.gold : C.aluLight, { w2: 0 }), (MR + 0.05) * sin(q * 0.18), y - 0.12, MZ + (MR + 0.05) * cos(q * 0.18), { ry: q * 0.18 })); // a pendant under each ring
+    for (let i = -7; i <= 7; i++) { const th = i * 0.18, big = i % 3 === 0; put(at(ridge([[0, 0], [0, H - 0.08]], big ? 0.15 : 0.06, big ? 0.13 : 0.05, big ? C.chrome : C.alu, { amp: 1 }), MR * sin(th), CTOP, MZ + MR * cos(th), { ry: th })); }
+    for (const [y, out] of [[40.02, 0.12], [41.2, 0.012], [42.1, 0.012]]) { // only the lowest ring stands proud: above it the drum is polished smooth
+      const o = out > 0.1;
+      put(at(lathe([[MR - 0.02, -0.16], [MR + out * 0.4, -0.12], [MR + out * 0.6, -0.04], [MR + out, -0.02], [MR + out, 0.05], [MR - 0.02, 0.05]], C.aluLight, 48), 0, y, MZ));
+      if (o) ledge(-0.55, 0.55, y + 0.05, 0.1, 'metal');
+      const r = MR + (o ? 0.05 : 0.01);
+      for (let q = -2; q <= 2; q++) put(at(ridge([[0, -0.03], [0, -0.42 + abs(q) * 0.1]], 0.2, o ? 0.05 : 0.012, q % 2 ? C.gold : C.aluLight, { w2: 0 }), r * sin(q * 0.18), y - 0.12, MZ + r * cos(q * 0.18), { ry: q * 0.18 })); // a pendant under each ring
     }
   }
   for (const s of [-1, 1]) {
-    [[CTOP, 40.3, 2.5], [40.3, 41.7, 2.12], [41.7, 42.7, 1.78]].forEach(([y1, y2, out], i) => {
-      const [x1, x2] = s < 0 ? [-out, -0.95] : [0.95, out], w = out - 0.95;
-      stone(x1, x2, y1, y2, -3.2, 0, C.lime);
-      run([[0.0, -0.08], [0.05, -0.06], [0.09, 0.0], [0.09, 0.1], [-0.4, 0.1]], x1 - (s < 0 ? 0.06 : 0), x2 + (s > 0 ? 0.06 : 0), y2, 0, C.limeLight, 'stone', 1);
-      ledge(s < 0 ? -out + 0.02 : 1.15, s < 0 ? -1.15 : out - 0.02, y2 + 0.1, 0.07, 'stone');
-      // a cast wing spread over the buttress, its long feathers reaching out into the air past it
-      const H = y2 - y1, rx = 1.02, n = 8;
-      for (let q = 0; q < n; q++) { const a = 0.06 + q * 0.158, L = Math.min((H - 0.2) / cos(a), (w + 0.75 - i * 0.05) / sin(a)); put(at(feather(L, 0.3 - i * 0.03, q % 2 ? C.alu : C.aluLight), s * rx, y1 + 0.05, 0.11 - q * 0.012, { rz: -s * a }), 'prop'); }
-      for (let q = 0; q < 6; q++) { const a = 0.08 + q * 0.21; put(at(feather(H * 0.48, 0.24 - i * 0.02, q % 2 ? C.bronzeLight : C.gold), s * rx, y1 + 0.05, 0.19 - q * 0.012, { rz: -s * a }), 'prop'); }
-      put(at(ball(0.17 - i * 0.02, C.aluLight, 1, 1, 0.5), s * rx, y1 + 0.1, 0.19), 'prop');
-    });
+    const prof = [[0.95, CTOP], [2.5, CTOP], [2.5, 38.9], [2.2, 39.9], [2.0, 40.9], [1.68, 43.15], [0.95, 43.15]].map(([x, y]) => [s * x, y]);
+    put(onStone(at(carve(plate(s > 0 ? prof : prof.reverse(), 3.2), C.lime), 0, 0, -3.2)), 'stone');
+    // a cast wing spread wide at the foot of the buttress ...
+    const W = [[CTOP, 40.3, 2.5]][0], H = W[1] - W[0], w = W[2] - 0.95, y1 = CTOP, rx = 1.02;
+    for (let q = 0; q < 8; q++) { const a = 0.06 + q * 0.158, L = Math.min((H - 0.2) / cos(a), (w + 0.75) / sin(a)); put(at(feather(L, 0.3, q % 2 ? C.alu : C.aluLight), s * rx, y1 + 0.05, 0.11 - q * 0.012, { rz: -s * a })); }
+    for (let q = 0; q < 6; q++) { const a = 0.08 + q * 0.21; put(at(feather(H * 0.48, 0.24, q % 2 ? C.bronzeLight : C.gold), s * rx, y1 + 0.05, 0.19 - q * 0.012, { rz: -s * a })); }
+    put(at(ball(0.17, C.aluLight, 1, 1, 0.5), s * rx, y1 + 0.1, 0.19));
+    // ... and one folded upright above it, its long quills carrying the gallery
+    for (let q = 0; q < 7; q++) { const a = 0.03 + q * 0.054, L = (2.55 + q * 0.07) / cos(a); put(at(feather(L, 0.27, q % 2 ? C.alu : C.aluLight), s * 1.08, 40.38, 0.1 - q * 0.012, { rz: -s * a })); }
+    for (let q = 0; q < 5; q++) { const a = 0.04 + q * 0.085; put(at(feather(1.05 - q * 0.03, 0.2, q % 2 ? C.bronzeLight : C.gold), s * 1.08, 40.38, 0.15 - q * 0.012, { rz: -s * a })); }
+    put(at(ball(0.15, C.aluLight, 1, 1, 0.5), s * 1.08, 40.28, 0.16));
   }
   flush();
+  // two eagle heads, all there is to hold on the polished drum
+  for (const [x, y, key] of HEADS) {
+    const th = Math.asin(x / MR), z = MZ + MR * cos(th), G = [], [c, l, crest] = key ? [C.gold, C.bronzeLight, C.cream] : [C.alu, C.aluDark, C.aluLight];
+    for (let q = -3; q <= 3; q++) G.push(at(feather(0.42 - abs(q) * 0.035, 0.13, q % 2 ? c : l), q * 0.035, -0.2, 0.06 - abs(q) * 0.012, { rz: PI - q * 0.33 }));
+    G.push(at(ball(0.155, crest, 1, 0.95, 0.85, 16), 0, -0.17, 0.09));
+    for (let q = -1; q <= 1; q++) G.push(blockAt(q * 0.11 - 0.055, q * 0.11 + 0.055, -0.07, abs(q) * -0.012, -0.03, 0.2, crest, 0.015)); // a flat crest, made for fingers
+    G.push(at(carve(plate([[0, 0.06], [0.1, 0.06], [0.17, 0.0], [0.175, -0.12], [0.135, -0.05], [0, -0.06]], 0.085, { bevel: 0.02 }), C.cab), 0, -0.17, 0.18, { ry: -PI / 2 }));
+    for (const s of [-1, 1]) G.push(at(ball(0.03, C.ink, 1, 1, 0.6, 8), s * 0.075, -0.135, 0.195), at(blockAt(-0.06, 0.06, -0.013, 0.013, -0.02, 0.03, c, 0.006), s * 0.075, -0.098, 0.2, { rz: s * 0.35 }));
+    put(at(join(G), x, y, z, { ry: th * 0.8 })); ledge(x - 0.15, x + 0.15, y, z + 0.16, 'metal');
+  }
   // 102nd floor: balcony ring, windows, cap
   put(at(lathe([[1.5, -0.42], [1.62, -0.38], [1.7, -0.24], [1.9, -0.18], [2.0, -0.1], [2.06, -0.08], [2.06, 0], [1.3, 0]], C.limeLight, 48), 0, OBS, MZ));
   ledge(-0.6, 0.6, OBS, 0.44, 'stone');
@@ -1265,13 +1287,15 @@ export function build(scene) {
     name: 'EMPIRE STATE',
     checkpoints: [
       { name: 'FIFTH AVE', y: 0, grips: [null, null, [0.22, 0], [-0.22, 0]] },
-      { name: 'SETBACK', y: TY, grips: [[-0.6, TY + 0.98], [0.6, TY + 0.98], [0.3, TY], [-0.3, TY]] },
+      { name: 'SETBACK', y: TY, grips: [[0.5, TY + 0.98], [1.0, TY + 0.98], [0.9, TY], [0.6, TY]] },
+      { name: 'WET GLASS', y: TY + 8.98, grips: [[0.6, TY + 10.32], [0.9, TY + 10.32], [0.9, TY + 8.98], [0.6, TY + 8.98]] },
       { name: '86TH FLOOR', y: PAR + 0.04, grips: [[-0.35, PAR + 0.92], [0.35, PAR + 0.92], [0.3, PAR + 0.04], [-0.3, PAR + 0.04]] },
+      { name: 'MAST', y: CTOP + 0.12, grips: [[-0.2, CTOP + 1.47], [0.2, CTOP + 1.47], [0.15, CTOP + 0.12], [-0.15, CTOP + 0.12]] },
     ],
     title: { grips: [[-0.1, rungAt(9)], [0.1, rungAt(10)], [0.1, rungAt(6)], null] },
     sections: [
       { name: 'FIFTH AVE', y: 0 }, { name: 'PODIUM', y: 4.4 }, { name: 'SETBACK', y: TY }, { name: 'WINDOW STRIPS', y: TY + 2 * FH },
-      { name: 'GONDOLA', y: TY + 3 * FH }, { name: 'CRUMBLE', y: TY + 5 * FH }, { name: '86TH FLOOR', y: PAR }, { name: 'CROWN', y: FENCE },
+      { name: 'WET GLASS', y: TY + 3 * FH }, { name: 'GONDOLA', y: TY + 13 }, { name: 'CRUMBLE', y: TY + 5 * FH }, { name: '86TH FLOOR', y: PAR }, { name: 'CROWN', y: FENCE },
       { name: 'MAST', y: CTOP }, { name: 'ANTENNA', y: CAP },
     ],
     finish, top: TOPY + 1, bounds: [-6.5, 6.5],
