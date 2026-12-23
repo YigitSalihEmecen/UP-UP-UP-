@@ -7,13 +7,13 @@ import { bakeSurface } from './surface.js';
 
 const LEVELS = {
   tree: { name: 'TREE', color: '#3BB273', load: () => import('./levels/tree.js') },
-  building: { name: 'NYC', color: '#E06A4C', real: true, load: () => import('./levels/building.js') },
+  building: { name: 'ROOFTOP', color: '#E06A4C', load: () => import('./levels/building.js') },
   church: { name: 'CHURCH', color: '#9B5CFF', load: () => import('./levels/church.js') },
   mountain: { name: 'MOUNTAIN', color: '#3DA5D9', load: () => import('./levels/mountain.js') },
-  empire: { name: 'EMPIRE STATE', color: '#F2B33D', real: true, load: () => import('./levels/empire.js') },
-  eiffel: { name: 'EIFFEL', color: '#B5774E', real: true, load: () => import('./levels/eiffel.js') },
-  pisa: { name: 'PISA', color: '#E9CF8E', real: true, load: () => import('./levels/pisa.js') },
-  stephansdom: { name: 'STEPHANSDOM', color: '#5FA36A', real: true, load: () => import('./levels/stephansdom.js') },
+  empire: { name: 'EMPIRE STATE', color: '#F2B33D', season: 1, load: () => import('./levels/empire.js') },
+  eiffel: { name: 'EIFFEL', color: '#B5774E', season: 1, load: () => import('./levels/eiffel.js') },
+  pisa: { name: 'PISA', color: '#E9CF8E', season: 1, load: () => import('./levels/pisa.js') },
+  stephansdom: { name: 'STEPHANSDOM', color: '#5FA36A', season: 1, load: () => import('./levels/stephansdom.js') },
   lighthouse: { name: 'LIGHTHOUSE', color: '#3E5A78', load: () => import('./levels/lighthouse.js') },
 };
 const savedPick = (() => { try { return localStorage.getItem('level'); } catch { return null; } })();
@@ -592,15 +592,15 @@ function drawPlayer() {
 
 // ---------- title / level select ----------
 const levelsEl = $('#levels');
-for (const [title, real] of [['REAL PLACES', true], ['MADE-UP PLACES', false]]) {
-  const group = document.createElement('div'), row = document.createElement('div');
+for (const season of [0, 1]) {
+  const title = `SEASON ${season}`, group = document.createElement('div'), row = document.createElement('div');
   group.className = 'group';
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', title);
   group.innerHTML = `<h2>${title}</h2>`;
   row.className = 'levels';
   for (const [key, L] of Object.entries(LEVELS)) {
-    if (!!L.real !== real) continue;
+    if ((L.season ?? 0) !== season) continue;
     const b = document.createElement('button');
     b.className = 'lvl';
     b.dataset.key = key;
