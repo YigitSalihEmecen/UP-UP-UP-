@@ -19,7 +19,7 @@ const V3 = THREE.Vector3, TAU = Math.PI * 2, { lerp, clamp, smoothstep } = THREE
 const cache = {};
 // the two hard passages in metres. Every number is rated: five centimetres change the difficulty, so rate again after moving one
 const CRUX1 = { key: [1.95, 16.08], hooks: [[1.35, 15.42]], goal: [1.6, 17.94] };
-const CRUX2 = { key: [4.95, 25.69], hooks: [[4.04, 25.32]], loose: [4.69, 26.42], goal: [4.8, 27.74] };
+const CRUX2 = { key: [4.95, 25.69], hooks: [[4.04, 25.32]], loose: [4.69, 26.42], step: [5.8,26.85], goal: [4.8, 27.8] };
 const memo = (key, make) => (cache[key] ??= make());
 const blk = (w, h, d, bevel = 0.015, wear = 0, seed = 1) => memo(`b${w.toFixed(3)},${h.toFixed(3)},${d.toFixed(3)},${bevel},${wear},${seed}`, () => (wear || bevel > 0.012 ? block(w, h, d, { bevel, wear, seed }) : new THREE.BoxGeometry(w, h, d)));
 const run = (name, profile, len, o) => memo(`m${name}${len.toFixed(2)}${o?.seed ?? ''}`, () => moulding(profile, len, o));
@@ -945,6 +945,7 @@ export function build(scene) {
   }
   // hard passage 2: the freshly painted sign, up to the sign painter's plank
   proudBrick(...CRUX2.key); for (const p of CRUX2.hooks) hook(...p);
+  smallLedge(...CRUX2.step, 0.17, 0.5, 'metal'); // for the feet once the hands are on the plank
   looseLedge(CRUX2.loose[0] - 0.2, CRUX2.loose[0] + 0.2, CRUX2.loose[1], 0.2).back = 6;
   {
     const [x, y] = CRUX2.goal, L = 1.9, tin = memo('tin', () => turned([[0, 0], [0.1, 0], [0.1, 0.19], [0.108, 0.2], [0.1, 0.21], [0.085, 0.2], [0.085, 0.16], [0, 0.16]], 18));
