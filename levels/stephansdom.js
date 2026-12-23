@@ -23,7 +23,8 @@ const Y1 = 13.4, Y2 = 22.5, Y3 = 30, Y4 = 37.2, SY1 = 53.2, CROWN = 53.9, TOP = 
 const F1 = TZ + H1, F2 = TZ + H2, F3 = TZ + H3, F4 = TZ + H4;              // where each storey's front stands
 const apo = y => { const t = clamp((y - Y4) / (SY1 - Y4), 0, 1); return lerp(1.5, 0.3, t) - 0.12 * sin(PI * t); };
 const spireZ = y => TZ + apo(y);
-const RINGS = [38.45, 40.5, 42.6, 44.7, 46.8, 48.8, 50.7, 52.3];
+const RINGS = [38.45, 40.1, 42.9, 45, 46.8, 50.08, 52.2], FRESH = [[40.1, 42.9], [46.8, 50.08]]; // FRESH: rebuilt lately, the crockets are not all back yet
+const isFresh = y => FRESH.some(([a, b]) => y > a - 0.05 && y < b - 0.25);
 const GUST_EVERY = 14, GUST_AT = 6, GUST_LEN = 3.6, PEAL_EVERY = 48;
 export const gustAt = t => { const p = ((t % GUST_EVERY) + GUST_EVERY) % GUST_EVERY - GUST_AT; return p > 0 && p < GUST_LEN ? sin(PI * p / GUST_LEN) ** 2 : 0; };
 
@@ -88,7 +89,7 @@ const boxGeo = (x1, x2, y1, y2, z1, z2, L = 0.9) => tess(new THREE.BoxGeometry(x
 
 // ---------- limestone: pale gold where the rain and the restorers have been, black where neither has ----------
 const KG = C.gold.map(c => new THREE.Color(c)), KS = C.soot.map(c => new THREE.Color(c));
-const grime = (x, y) => x > 4.2 ? 0.2 * (1 - smooth(y, 3, 19)) - 0.06 + 0.05 * smooth(y, 38, 50) : 0.16 * smooth(x, -5.4, 0.6) - 0.1;
+const grime = (x, y) => x > 4.2 ? 0.2 * (1 - smooth(y, 3, 19)) - 0.06 + 0.05 * smooth(y, 38, 50) - (y > 40 && isFresh(y) ? 1.1 : 0) : 0.16 * smooth(x, -5.4, 0.6) - 0.1;
 const sootAt = (x, y, z) => noise(x / 1.4 + 3, y / 2.2, z / 1.4) * 1.05 + grime(x, y);
 const stoneTone = f => f > 0.3 ? KS[0] : f > 0.02 ? KG[2] : f > -0.3 ? KG[1] : KG[0];
 // The stone material reads a vertex colour as (grime, shade, tint) and cuts the grime into flat tones per pixel, like brushwork.
@@ -297,7 +298,7 @@ export function build(scene) {
   const crockets = [], pins = {};
   const stoneTint = (x, y, z) => stoneTone(sootAt(x, y, z)).clone();
   const bud = (x, y, z, s, o = {}) => crockets.push({ x, y, z, s, color: stoneTint(x, y, z), ...o });
-  const pin = (x, y, z, h, s, plain = z < TZ + 1 || x < -9.4 || x > 14) => (pins[[h, s, plain]] ??= { h, s, plain, at: [] }).at.push({ x, y, z, color: stoneTint(x, y + 1, z) });
+  const pin = (x, y, z, h, s, plain = z < TZ + 1 || x < -4 || x > 14) => (pins[[h, s, plain]] ??= { h, s, plain, at: [] }).at.push({ x, y, z, color: stoneTint(x, y + 1, z) });
   const COURSE = [[0, 0], [0.05, 0.02], [0.07, 0.08], [0.15, 0.11], [0.17, 0.15], [0.17, 0.2], [0, 0.3]], CORNICE = [[0, 0], [0.06, 0.02], [0.08, 0.1], [0.2, 0.2], [0.27, 0.22], [0.3, 0.3], [0.3, 0.4], [0, 0.42]], PLINTH = [[0, 0], [0.14, 0], [0.14, 0.24], [0, 0.4]];
   const course = (x1, x2, y, z, prof = COURSE, soot = 0) => put(moulding(prof, x2 - x1, { wear: 0.01, seed: y + x1, angle: 0.5 }), (x1 + x2) / 2, y, z, undefined, soot);
   const windows = [];
@@ -378,10 +379,10 @@ export function build(scene) {
     const out = [feet, [x, apex], [x + 1.72, 9.55], ...inner.reverse()];
     put(wallGeo(out, [foil(x, 11.65, 0.56, 4, PI / 4, 6), foil(x, 13.0, 0.3, 3, 0, 6)], 0.02, 0.24, 0.7));
     add(tint(new THREE.ShapeGeometry(shapeOf([[x - 0.85, 10.9], [x + 0.85, 10.9], [x + 0.35, 13.5], [x - 0.35, 13.5]])), '#5E5470'), 0, 0, 0.1);
-    put(sweep(circle(x, 11.65, 0.72), roll(0.05), { closed: true }), 0, 0, 0.23); put(sweep(foil(x, 13.0, 0.36, 3, 0, 6), roll(0.04), { closed: true }), 0, 0, 0.23);
+    put(sweep(circle(x, 11.65, 0.72), roll(0.05), { closed: true }), 0, 0, 0.23);
     put(sweep([[x - 1.76, 9.5], [x, apex + 0.06], [x + 1.76, 9.5]], [[-0.17, 0.2], [-0.15, 0.3], [-0.05, 0.36], [0.08, 0.32], [0.1, 0.0], [0.08, -0.04]], { angle: 0.6 }));
     put(sweep(inner.length ? pointed(x, WS, WW + 0.5, 9).filter(q => q[1] > 9.2) : arch, roll(0.06)), 0, 0, 0.2);
-    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const y = 10.15 + i * 0.78; bud(x + s * (hw(y) + 0.1), y, 0.2, 1.12 - i * 0.05, { ry: s > 0 ? 0 : PI, rz: 0.15 }); }
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const y = 10.3 + i * 1.12; bud(x + s * (hw(y) + 0.1), y, 0.2, 1.45 - i * 0.08, { ry: s > 0 ? 0 : PI, rz: 0.15 }); }
     put(finial, x, apex - 0.1, 0.16, { s: 1.15 });
   };
   for (const x of BAYS.slice(0, 3)) gable(x, 0.2);
@@ -400,7 +401,7 @@ export function build(scene) {
     decks.forEach((y, i) => {
       for (const z of [0.42, SF]) pipes.push(tube([[SX1 - 0.2, y - 0.09, z], [SX2 + 0.2, y - 0.09, z]], 0.03, { seg: 7 }));
       for (let j = 0; j < 2; j++) { const x1 = SX1 - 0.12 + j * 1.3, x2 = x1 + (j ? 1.42 : 1.28); if (i === 2 && !j) continue; for (const [q, c] of [[0, C.wood], [1, '#CF9A5C']]) add(place(tint(cut(x2 - x1, 0.055, 0.25, { bevel: 0.012, wear: 0.006 }), c), (x1 + x2) / 2, y, 0.55 + q * 0.27, { rz: 0.008 * (j - q) })); ledge(x1, x2, y + 0.028, 0.945, 'wood'); }
-      if (i < 3) { const yy = y + 1.0; pipes.push(tube([[SX1 - 0.15, yy, SF + 0.03], [SX2 + 0.15, yy, SF + 0.03]], 0.028, { seg: 7 })); ledge(SX1 - 0.15, SX2 + 0.15, yy + 0.028, SF + 0.06, 'metal'); for (const x of [SX1, 3.6, SX2]) couplers.push(bar(x - 0.05, x + 0.05, yy - 0.05, yy + 0.05, SF - 0.03, SF + 0.075, 0.015)); }
+      if (i < 4) { const yy = y + (i < 3 ? 1.0 : 0.62); pipes.push(tube([[SX1 - 0.15, yy, SF + 0.03], [SX2 + 0.15, yy, SF + 0.03]], 0.028, { seg: 7 })); ledge(SX1 - 0.15, SX2 + 0.15, yy + 0.028, SF + 0.06, 'metal'); for (const x of [SX1, 3.6, SX2]) couplers.push(bar(x - 0.05, x + 0.05, yy - 0.05, yy + 0.05, SF - 0.03, SF + 0.075, 0.015)); }
       for (const x of [SX1, 3.6, SX2]) couplers.push(bar(x - 0.05, x + 0.05, y - 0.14, y - 0.04, SF - 0.03, SF + 0.05, 0.015));
     });
     pipes.push(tube([[SX1, 5.5, SF - 0.05], [3.6, 7.15, SF - 0.05]], 0.026, { seg: 6 }), tube([[SX2, 8.9, SF - 0.05], [3.6, 10.55, SF - 0.05]], 0.026, { seg: 6 }));
@@ -417,6 +418,12 @@ export function build(scene) {
     k.hold(px - 0.28, py - len + 0.05, px + 0.28, py - len + 0.05, z + 0.28, 'metal', { mover: mv }); mesh(join(G), mat, 0, 0, 0, mv.group);
     add(tint(tube([[1.42, 12.62, 0.82], [2.1, 12.75, 0.4], [2.6, 12.95, -0.25]], 0.05, { seg: 8 }), C.woodDark)); add(tint(tube([[2.35, 11.6, 0.42], [2.35, 13.2, 0.42]], 0.032, { seg: 7 }), C.galv)); add(tint(new THREE.TorusGeometry(0.1, 0.03, 7, 16), C.iron), 1.42, 12.6, 0.8);
   }
+
+  // the carpenters' template for the missing gable, shored back to the roof
+  { const G = [], a = 0.12, y0 = 12.92, top = 14.72, hw = y => 0.62 - (y - y0) * a;
+    for (const s of [-1, 1]) G.push(tint(place(cut(0.13, (top - y0) * hypot(1, a), 0.1, { bevel: 0.018, wear: 0.006, cell: 0.4 }), 3.2 + s * hw((y0 + top) / 2), (y0 + top) / 2, -0.17, { rz: s * Math.atan(a), rx: -0.05 }), C.red), tint(tube([[3.2 + s * 0.38, 14.4, -0.2], [3.2 + s * 0.38, 15.9, roofZ(15.9) + 0.03]], 0.045, { seg: 7 }), C.woodDark));
+    [[2.6, 3.8, 13.31, -0.06], [2.6, 3.8, 13.8, -0.06], [2.6, 3.8, 14.25, -0.25], [2.6, 3.8, 14.7, -0.6], [2.6, 3.8, 15.1, -1.05], [2.6, 3.8, 15.5, -1.5]].forEach(([x1, x2, y, z], i) => { G.push(tint(cut(x2 - x1 + 0.06, 0.09, 0.09, { bevel: 0.014, wear: 0.006, cell: 0.25 }).translate((x1 + x2) / 2, y - 0.045, z - 0.04), i % 2 ? '#CF9A5C' : C.wood)); ledge(x1, x2, y, z, 'wood'); });
+    add(join(G)); }
 
   // =========================================================
   // THE ROOF
@@ -446,11 +453,11 @@ export function build(scene) {
   };
   const guard = (x1, x2, y) => { for (const o of [0, 0.17]) add(tint(tube([onRoof(x1, y + o, 0.2), onRoof(x2, y + o, 0.2)], 0.028, { seg: 7 }), C.iron)); for (let x = x1 + 0.15; x < x2; x += 1.15) add(tint(bar(-0.025, 0.025, -0.06, 0.24, -0.2, 0.03, 0.01), C.iron), ...onRoof(x, y, 0.2)); ledge(x1, x2, y + 0.198, roofZ(y) + 0.2, 'metal'); };
 
-  board(2.1, 3.7, 13.55); dormer(4.25, 13.75); dormer(-2.4, 13.75, 1); dormer(-7, 13.75);
-  for (const [x, y] of [[2.0, 14.3], [2.75, 14.45], [3.4, 14.25], [1.05, 14.6], [0.75, 14.35], [-0.2, 14.1], [-1.1, 14.55], [-3.6, 14.4]]) hook(x, y);
+  board(2.1, 3.7, 13.55); board(2.27, 3.17, 16.46); dormer(4.25, 13.75); dormer(-2.4, 13.75, 1); dormer(-7, 13.75);
+  for (const [x, y] of [[2.0, 14.3], [1.05, 14.6], [0.75, 14.35], [-0.2, 14.1], [-1.1, 14.55], [-3.6, 14.4]]) hook(x, y);
   looseTiles(1.7, 14.62, 1); guard(-6.2, 4.75, 15.05);
-  for (const [x, y] of [[3.0, 15.9], [3.75, 16.3], [2.45, 16.45], [3.2, 16.9], [4.45, 16.9], [-0.9, 15.9], [-0.35, 16.5], [-1.4, 17.0], [4.2, 18.55], [3.5, 18.45], [4.75, 17.75]]) hook(x, y);
-  dormer(3.95, 17.35, 1); dormer(-1.0, 17.65); dormer(-5, 17.4); looseTiles(2.65, 17.6, -1); looseTiles(-1.75, 18.4, 1);
+  for (const [x, y] of [[2.93, 16.01], [3.38, 16.0], [3.28, 16.68], [3.05, 17.32], [3.22, 17.08], [3.21, 18.5], [3.75, 18.0], [4.45, 16.9], [-0.9, 15.9], [-0.35, 16.5], [-1.4, 17.0], [4.2, 18.55], [3.5, 18.45], [4.75, 17.75]]) hook(x, y);
+  dormer(3.95, 17.35, 1); dormer(-1.0, 17.65); dormer(-5, 17.4); looseTiles(2.0, 17.6, -1); looseTiles(-1.75, 18.4, 1);
   board(0.0, 1.3, 19.95, 0.0); board(2.0, 3.1, 19.05, 0.05);
   for (const [x, y] of [[-0.6, 18.95], [-0.1, 19.35], [1.65, 19.5], [3.45, 19.45], [2.75, 19.75], [1.75, 20.3], [3.95, 19.15], [0.7, 20.6], [-1.2, 19.3]]) hook(x, y);
   dormer(0.2, 21.3); dormer(-3.4, 21.0); dormer(-7, 20.9);
@@ -461,12 +468,14 @@ export function build(scene) {
     mesh(join(G), mat, 0, 0, 0, mv.group); add(tint(new THREE.TorusGeometry(0.07, 0.024, 6, 14), C.iron), px, py + 0.24, roofZ(py) + 0.12); }
   // the catwalk: from the roof out to the tower
   const CA = [2.35, roofZ(20.5) + 0.35], CB = [4.86, F2 + 0.42], cwY = 20.45, cw = t => [lerp(CA[0], CB[0], t), lerp(CA[1], CB[1], t)], cwL = hypot(CB[0] - CA[0], CB[1] - CA[1]), cwR = -Math.atan2(CB[1] - CA[1], CB[0] - CA[0]);
-  { const G = [], P = (t, y) => { const [x, z] = cw(t); return [x, y, z]; };
-    for (const q of [0, 1]) for (let i = 0; i < 2; i++) { const [x, z] = cw(0.25 + i * 0.5); G.push(place(tint(cut(cwL / 2 + 0.06, 0.06, 0.24, { bevel: 0.014, wear: 0.008, cell: 0.3 }), (i + q) % 2 ? C.wood : '#CF9A5C'), x - q * 0.25 * sin(-cwR), cwY, z - q * 0.25 * cos(cwR), { ry: cwR, rz: 0.01 * (i - q) })); }
-    for (let i = 0; i <= 5; i++) G.push(tint(tube([P(i / 5, cwY - 0.1), P(i / 5, cwY + 0.98)], 0.028, { seg: 6 }), C.galv)); for (const y of [cwY + 0.95, cwY + 0.5]) G.push(tint(tube([P(-0.02, y), P(1.02, y)], 0.028, { seg: 7 }), C.galv));
+  { const G = [], rise = 0.85, P = (t, y) => { const [x, z] = cw(t); return [x, y + rise * t, z]; };
+    for (const q of [0, 1]) for (let i = 0; i < 2; i++) { const [x, z] = cw(0.25 + i * 0.5); G.push(place(tint(cut(cwL / 2 + 0.06, 0.06, 0.24, { bevel: 0.014, wear: 0.008, cell: 0.3 }), (i + q) % 2 ? C.wood : '#CF9A5C'), x - q * 0.25 * sin(-cwR), cwY + rise * (0.25 + i * 0.5), z - q * 0.25 * cos(cwR), { ry: cwR, rz: Math.atan(rise / cwL) })); }
+    const top = t => cwY + 0.5 + 0.45 * clamp((t - 0.2) / 0.4, 0, 1); // the rail climbs toward the tower: that is the way
+    for (let i = 0; i <= 5; i++) G.push(tint(tube([P(i / 5, cwY - 0.1), P(i / 5, top(i / 5) + 0.03)], 0.028, { seg: 6 }), C.galv)); G.push(tint(tube([P(-0.02, cwY + 0.5), P(1.02, cwY + 0.5)], 0.028, { seg: 7 }), C.galv), tint(tube([P(0.2, top(0.2)), P(0.6, top(0.6))], 0.028, { seg: 7 }), C.galv), tint(tube([P(0.6, top(0.6)), P(1.02, top(1))], 0.028, { seg: 7 }), C.galv));
+    { const [x, y, z] = P(1, cwY + 1.0); G.push(tint(turned([[0.09, 0], [0.1, 0.05], [0.07, 0.06]], 8).translate(x, y, z), C.iron), tint(turned([[0.075, 0.05], [0.085, 0.15], [0.07, 0.24]], 8).translate(x, y, z), '#FFD98A'), tint(turned([[0.1, 0.24], [0.04, 0.32], [0, 0.33]], 8).translate(x, y, z), C.red)); } // a lamp at the far end
     for (const t of [0.2, 0.55]) { const A = P(t, cwY - 0.05), B = [A[0] - 0.5, cwY - 1.1, roofZ(cwY - 1.1)], at = u => A.map((v, i) => lerp(B[i], v, u)); G.push(tint(tube([A, B], 0.04, { seg: 6 }), C.woodDark)); for (const u of [0.3, 0.55, 0.8]) { const [x, y, z] = at(u); G.push(place(tint(cut(0.34, 0.06, 0.09, { bevel: 0.014 }), C.wood), x, y, z + 0.05)); ledge(x - 0.15, x + 0.15, y + 0.03, z + 0.1, 'wood'); } } // cleated struts: a second way up
-    add(join(G)); for (let i = 0; i < 10; i++) { const a = cw(i / 10), b = cw((i + 1) / 10); for (const [y, m, dz] of [[cwY + 0.03, 'wood', 0.1], [cwY + 0.98, 'metal', 0.02], [cwY + 0.53, 'metal', 0.02]]) ledge(a[0], b[0], y, (a[1] + b[1]) / 2 + dz, m); } }
-  for (const [x, y] of [[5.42, 20.95], [5.56, 21.4], [5.4, 21.85]]) { const z = F2 + 0.02; add(tint(tube([[x - 0.19, y, z - 0.03], [x - 0.19, y, z + 0.13], [x + 0.19, y, z + 0.13], [x + 0.19, y, z - 0.03]], 0.028, { seg: 6 }), '#DB5F45')); ledge(x - 0.17, x + 0.17, y + 0.03, z + 0.14, 'metal'); } // the lodge's own steps up
+    add(join(G)); for (let i = 0; i < 10; i++) { const a = cw(i / 10), b = cw((i + 1) / 10); for (const [y, m, dz] of [[cwY + 0.03, 'wood', 0.1], [i < 2 ? 0 : top((i + 0.5) / 10) + 0.03, 'metal', 0.02], [cwY + 0.53, 'metal', 0.02]]) if (y) ledge(a[0], b[0], y + rise * (i + 0.5) / 10, (a[1] + b[1]) / 2 + dz, m); } }
+  for (const [x, y] of [[5.42, 20.95], [5.56, 21.4], [5.4, 21.85], [4.95, 22.85]]) { const z = F2 + 0.02; add(tint(tube([[x - 0.19, y, z - 0.03], [x - 0.19, y, z + 0.13], [x + 0.19, y, z + 0.13], [x + 0.19, y, z - 0.03]], 0.028, { seg: 6 }), '#DB5F45')); ledge(x - 0.17, x + 0.17, y + 0.03, z + 0.14, 'metal'); } add(tint(join([tube([[4.76, 22.85, F2 + 0.13], [4.84, 22.25, F2 + 0.4]], 0.028, { seg: 6 }), tube([[5.14, 22.85, F2 + 0.13], [5.14, 22.44, F2 + 0.1]], 0.028, { seg: 6 })]), '#DB5F45')); // the lodge's own steps up
 
   // =========================================================
   // THE SOUTH TOWER
@@ -492,7 +501,7 @@ export function build(scene) {
     for (const s of [-1, 1]) for (const y of [14.2, 14.9, 15.6, 16.3, 17.0]) bud(TX + s * (hw(y) + 0.1), y, z, 1.05, { ry: s > 0 ? 0 : PI, rz: 0.1 }); put(finial, TX, ap - 0.1, z, { s: 1.0 }); }
   for (const s of [-1, 1]) {
     pier(TX + s * 2.1, 0.95, F2 - 0.1, [[Y1, 17.4, F2 + 0.5], [17.4, Y2 - 0.4, F2 + 0.32]]); niche(s > 0 ? 'crozier' : 'sword', TX + s * 2.1, 18.1, F2 + 0.52, 0.95);
-    pier(TX + s * (H2 - 0.2), 0.95, F2 - 1.4, [[Y1, 18.2, F2 + 0.18], [18.2, Y2 - 0.4, F2 + 0.02]]); pin(TX + s * (H2 + 0.12), Y2 - 0.35, F2 - 0.7, 3.4, 0.6); pin(TX + s * 2.95, Y2 - 0.1, F2 - 0.05, 2.7, 0.44);
+    pier(TX + s * (H2 - 0.2), 0.95, F2 - 1.4, [[Y1, 18.2, F2 + 0.18], [18.2, Y2 - 0.4, F2 + 0.02]]); pin(TX + s * (H2 + 0.12), Y2 - 0.35, F2 - 0.7, 2.1, 0.5); pin(TX + s * 2.95, Y2 - 0.1, F2 - 0.05, 1.7, 0.36);
     put(boxGeo(TX + s * (H2 + 0.3) - 0.35, TX + s * (H2 + 0.3) + 0.35, Y1, 19.5, TZ - 0.6, TZ + 1.0)); pin(TX + s * (H2 + 0.25), 19.5, TZ + 0.2, 3.4, 0.6);
   }
   arcade(TX - 1.6, TX + 1.6, 21.2, 0.86, F2, 6); for (const s of [-1, 1]) arcade(TX + s * 1.4 - 0.2, TX + s * 1.4 + 0.2, 17.5, 3.0, F2, 1);
@@ -503,25 +512,38 @@ export function build(scene) {
   put(boxGeo(TX - H3, TX + H3, Y2, Y3, TZ - H3, TZ - 0.4, 1.1), 0, 0, 0, undefined, 0.3); for (const s of [-1, 1]) put(boxGeo(min(TX + s * H3, TX + s * 1.6), max(TX + s * H3, TX + s * 1.6), Y2, Y3, TZ - 0.6, F3 - 0.5, 1.1));
   face(H3, Y2, Y3, F3, [opening(TX, BS, BW, BH - BS, 9)], 0.55); put(belt(plan(H3), 23.5, COURSE)); put(belt(plan(H3), Y3 - 0.42, CORNICE)); add(tint(new THREE.PlaneGeometry(4, 7).translate(TX, 26.4, TZ - 0.38), '#3B3350'));
   put(sweep(opening(TX, BS, BW, BH - BS, 9), [[-0.03, -0.5], [-0.03, -0.2], [0.05, -0.08], [0.08, 0.05], [0.18, 0.12], [0.27, 0.03], [0.28, -0.02]]), 0, 0, F3);
-  put(sweep(foil(TX, 28.15, 0.42, 4, PI / 4, 6), roll(0.055), { closed: true }), 0, 0, F3 - 0.25); for (const s of [-1, 1]) put(sweep(pointed(TX + s * BW / 4, BH - 0.1, BW / 2 - 0.04, 6), roll(0.055)), 0, 0, F3 - 0.25); put(bar(TX - 0.1, TX + 0.1, 26.75, 27.3, F3 - 0.34, F3 - 0.12, 0.05));
+  put(sweep(foil(TX, 28.15, 0.42, 4, PI / 4, 6), roll(0.055), { closed: true }), 0, 0, F3 - 0.25); for (const s of [-1, 1]) put(sweep(pointed(TX + s * BW / 4, BH - 0.1, BW / 2 - 0.04, 6), roll(0.055)), 0, 0, F3 - 0.25);
   ledge(TX - 3, TX + 3, 23.7, F3 + 0.17, 'stone', { cp: 2 });
   // oak bell frame, and the bells in it
-  for (const [y, z] of [[25.0, F3 - 0.35], [26.65, F3 - 0.45]]) { add(tint(cut(BW + 0.3, 0.2, 0.24, { bevel: 0.03, wear: 0.01, cell: 0.25 }), y < 26 ? '#9A6438' : '#8A5732'), TX, y, z); ledge(TX - BW / 2 + 0.05, TX + BW / 2 - 0.05, y + 0.1, z + 0.12, 'wood'); }
-  for (const s of [-1, 1]) add(tint(place(cut(0.14, 1.7, 0.16, { bevel: 0.02 }), 0, 0, 0, { rz: s * 0.5 }), '#7C4C2C'), TX + s * 0.55, 25.85, F3 - 0.62);
+  for (const [y, z] of [[25.4, F3 - 0.2], [27.12, F3 - 0.2]]) { add(tint(cut(BW + 0.3, 0.2, 0.24, { bevel: 0.03, wear: 0.01, cell: 0.25 }), y < 26 ? '#A9713F' : '#8A5732'), TX, y, z); ledge(TX - BW / 2 + 0.05, TX + BW / 2 - 0.05, y + 0.1, z + 0.12, 'wood'); }
+  add(tint(cut(1.64, 0.2, 0.24, { bevel: 0.03, wear: 0.01, cell: 0.25 }), '#A9713F'), TX, 26.47, F3 - 0.38); ledge(TX - 0.76, TX + 0.76, 26.57, F3 - 0.26, 'wood');
+  for (const s of [-1, 1]) add(tint(tube([[TX + s * 0.17, 25.5, F3 - 0.2], [TX + s * 0.17, 24.43, F3 - 0.2]], 0.022), C.iron)); // the ringer's stirrup
+  add(tint(cut(0.42, 0.1, 0.2, { bevel: 0.02 }), C.red), TX, 24.43, F3 - 0.2); ledge(TX - 0.17, TX + 0.17, 24.48, F3 - 0.1, 'wood');
+  add(tint(cut(BW + 0.1, 0.08, 0.16, { bevel: 0.02 }), C.iron), TX, 25.9, F3 - 0.3); ledge(TX - 0.85, TX + 0.85, 25.94, F3 - 0.22, 'metal'); // tie rod: a step to leave the yoke from
+  for (const s of [-1, 1]) for (const [x, y] of [[0.64, 26.32], [0.75, 24.85]]) { add(tint(cut(0.5, 0.12, 0.42, { bevel: 0.03 }), '#C08A50'), TX + s * x, y - 0.06, F3 - 0.41); ledge(TX + s * x - 0.22, TX + s * x + 0.22, y, F3 - 0.22, 'wood'); }
+  for (const s of [-1, 1]) add(tint(cut(0.16, 3.2, 0.16, { bevel: 0.02 }), '#7C4C2C'), TX + s * 0.78, 25.6, F3 - 0.62);
   const bellGeo = tint(turned([[0, 0.02], [0.4, 0], [0.44, 0.05], [0.36, 0.24], [0.3, 0.52], [0.27, 0.68], [0.2, 0.78], [0.08, 0.82], [0.07, 0.95], [0, 0.95]], 24), C.bronze), bellBand = tint(join([turned([[0.4, 0.09], [0.42, 0.11], [0.4, 0.13]], 24), turned([[0.28, 0.58], [0.305, 0.6], [0.28, 0.63]], 24)]), '#D7A552'), bells = [];
-  for (const [x, y, s, note] of [[TX - 0.1, 25.45, 1.25, 45], [TX - 0.62, 23.95, 0.8, 57], [TX + 0.62, 27.0, 0.62, 64]]) { const g = prop(new THREE.Group()); g.position.set(x, y + 0.95 * s, F3 - 1.15); root.add(g); prop(mesh(join([bellGeo, bellBand, tint(ball(0, -0.02, 0, 0.09), '#6B4A2C'), tint(cut(1.0, 0.13, 0.13, { bevel: 0.02 }).translate(0, 0.98, 0), '#7C4C2C')]).translate(0, -0.95, 0), mat, 0, 0, 0, g)).scale.setScalar(s); bells.push({ g, note, v: 0, a: 0 }); }
+  for (const [x, y, s, note] of [[TX - 0.1, 25.64, 0.98, 45], [TX - 0.62, 23.95, 0.8, 57], [TX + 0.62, 27.0, 0.62, 64]]) { const g = prop(new THREE.Group()); g.position.set(x, y + 0.95 * s, F3 - 1.15); root.add(g); prop(mesh(join([bellGeo, bellBand, tint(ball(0, -0.02, 0, 0.09), '#6B4A2C'), tint(cut(1.0, 0.13, 0.13, { bevel: 0.02 }).translate(0, 0.98, 0), '#7C4C2C')]).translate(0, -0.95, 0), mat, 0, 0, 0, g)).scale.setScalar(s); bells.push({ g, note, v: 0, a: 0 }); }
+  const bellBack = mesh(new THREE.PlaneGeometry(BW + 0.4, 3.3), mat, TX, 25.65, F3 - 0.7); bellBack.castShadow = false; // there for the surface scan only: the climber leans on the bell frame instead of falling in between the bells
   // the bell rope hangs out of the window
   const rope = k.mover(TX + 0.42, 28.2, t => 0.1 * sin(t * 1.15) + 0.09 * gustAt(t) * sin(t * 2.4)), ropeHolds = [];
-  { const G = [tint(tube([[0, 0, 0], [0, -3.75, 0]], 0.03, { seg: 7 }), C.rope)]; for (let i = 0; i < 7; i++) { const y = -0.55 - i * 0.52; G.push(tint(turned([[0, -0.08], [0.07, -0.06], [0.1, 0], [0.07, 0.06], [0, 0.08]], 10).translate(0, y, 0), i > 4 ? C.red : C.rope)); ropeHolds.push(k.hold(rope.px - 0.07, rope.py + y + 0.05, rope.px + 0.07, rope.py + y + 0.05, F3 + 0.22, 'wood', { mover: rope })); } G.push(tint(turned([[0, -0.35], [0.09, -0.3], [0.05, 0]], 10).translate(0, -3.75, 0), C.red)); mesh(join(G), mat, 0, 0, F3 + 0.17, rope.group); add(tint(tube([[TX + 0.42, 28.25, F3 - 0.4], [TX + 0.42, 28.27, F3 + 0.2]], 0.04, { seg: 6 }), C.iron)); }
+  { const G = [tint(tube([[0, 0, 0], [0, -1.45, 0]], 0.03, { seg: 7 }), C.rope)]; for (let i = 0; i < 2; i++) { const y = -0.2 - i * 0.4; G.push(tint(turned([[0, -0.08], [0.07, -0.06], [0.1, 0], [0.07, 0.06], [0, 0.08]], 10).translate(0, y, 0), C.rope)); ropeHolds.push(k.hold(rope.px - 0.07, rope.py + y + 0.05, rope.px + 0.07, rope.py + y + 0.05, F3 + 0.22, 'wood', { mover: rope })); } G.push(tint(turned([[0, -0.35], [0.09, -0.3], [0.05, 0]], 10).translate(0, -1.45, 0), C.red)); mesh(join(G), mat, 0, 0, F3 + 0.17, rope.group); add(tint(tube([[TX + 0.42, 28.25, F3 - 0.4], [TX + 0.42, 28.27, F3 + 0.2]], 0.04, { seg: 6 }), C.iron)); }
   for (const s of [-1, 1]) for (const [t, i] of [[0.12, 0], [0.36, 1], [0.6, 2], [0.82, 3]]) { const a = PI - PI / 3 * t; bud(TX - s * (BW / 2 + (BW + 0.28) * cos(a)), BH + (BW + 0.28) * sin(a), F3 + 0.06, 1.0, { ry: s > 0 ? 0 : PI, rz: PI / 2 - PI / 3 * t }); }
   put(finial, TX, 28.95, F3 + 0.06, { s: 0.95 });
-  for (const s of [-1, 1]) { const x = TX + s * 2.2; pier(x, 0.95, F3 - 0.1, [[Y2, 26.4, F3 + 0.4], [26.4, Y3 - 0.4, F3 + 0.26]]);
-    if (s < 0) { niche('model', x, 23.95, F3 + 0.55, 0.95); niche('mallet', x, 27.1, F3 + 0.4, 0.88); }
-    pin(TX + s * (H3 + 0.1), Y3 - 0.1, F3 - 0.4, 4.2, 0.6); put(boxGeo(TX + s * (H3 + 0.15) - 0.3, TX + s * (H3 + 0.15) + 0.3, Y2, 27, TZ - 0.5, TZ + 1.6)); pin(TX + s * (H3 + 0.2), 27, TZ + 1.1, 3.4, 0.6); }
+  for (const s of [-1, 1]) { const x = TX + s * 2.2; pier(x, 0.95, F3 - 0.1, [[Y2, 28.02, F3 + 0.4], [28.02, Y3 - 0.4, F3 + 0.26]]);
+    put(console_, x, 28.02, F3 + 0.4, { s: 0.75 }); figure(s < 0 ? 'model' : 'mallet', x, 28.02, F3 + 0.4, 0.75);
+    pin(TX + s * (H3 + 0.1), Y3 - 0.1, F3 - 0.4, 4.2, 0.6); put(boxGeo(TX + s * (H3 + 0.15) - 0.3, TX + s * (H3 + 0.15) + 0.3, Y2, 28.6, TZ - 0.5, TZ + 1.6)); pin(TX + s * (H3 + 0.2), 28.6, TZ + 1.1, 2.4, 0.6); }
+  { const g = new THREE.PlaneGeometry(0.76, 1.0), m = prop(mesh(g, toon('#fff', { map: canvasTex(288, 384, (g, W, H) => { // a sundial, painted flat on the pier
+    g.fillStyle = '#F3DFB4'; g.fillRect(0, 0, W, H); g.strokeStyle = '#9C5A3E'; g.lineWidth = 9; g.strokeRect(12, 12, W - 24, H - 24); const x = W / 2, y = 104; g.lineWidth = 4;
+    g.fillStyle = '#7FAEB8'; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 205, 0.32, PI - 0.32); g.fill(); g.fillStyle = '#F3DFB4'; g.beginPath(); g.arc(x, y, 150, 0, PI); g.fill();
+    for (let i = 0; i < 9; i++) { const a = 0.32 + i * (PI - 0.64) / 8; g.beginPath(); g.moveTo(x + 40 * cos(a), y + 40 * sin(a)); g.lineTo(x + 200 * cos(a), y + 200 * sin(a)); g.stroke(); }
+    g.fillStyle = '#F2B233'; g.beginPath(); g.arc(x, y - 14, 40, 0, 7); g.fill(); g.strokeStyle = '#4A3A4E'; g.lineWidth = 8; g.beginPath(); g.moveTo(x, y); g.lineTo(x + 78, y + 150); g.stroke(); g.fillStyle = '#4A3A4E'; g.textAlign = 'center'; g.font = `30px ${FONT}`; g.fillText('CARPE DIEM', x, H - 34, W - 50); }) }), TX - 2.2, 25.3, F3 + 0.455)); m.castShadow = false; }
   arcade(TX - 1.7, TX + 1.7, Y2 + 0.08, 0.84, F3, 6); for (const s of [-1, 1]) arcade(TX + s * 1.45 - 0.23, TX + s * 1.45 + 0.23, 24.1, 4.6, F3, 1);
+  put(bar(TX - 2.3, TX - 0.1, 23.18, 23.3, F3 - 0.05, F3 + 0.2, 0.03, 0.01)); ledge(TX - 2.2, TX - 0.2, 23.3, F3 + 0.2); // a string course under the sill
+  // toothing left in the jamb for a repair that never came
+  for (const [x, y, w = 0.54] of [[7.65, 23.97], [7.7, 24.25]]) { put(tess(cut(w, 0.2, 0.3, { bevel: 0.035 }), 0.4), x, y - 0.1, F3 - 0.02, undefined, -0.5); ledge(x - w / 2 + 0.03, x + w / 2 - 0.03, y, F3 + 0.13); }
   // a cannonball from the siege, walled in where it struck
-  { const x = TX + 2.2, y = 25.05, z = F3 + 0.42; put(plate([[-0.4, -0.52], [0.4, -0.52], [0.4, 0.4], [-0.4, 0.4]], 0.14, { bevel: 0.03 }), x, y, z, undefined, -0.4); add(tint(ball(x, y + 0.08, z + 0.1, 0.19, 0.19, 0.19, 4), '#4A4F60')); const m = prop(mesh(new THREE.PlaneGeometry(0.6, 0.2), new THREE.MeshBasicMaterial({ map: canvasTex(192, 64, g => { g.fillStyle = '#E9CB90'; g.fillRect(0, 0, 192, 64); g.fillStyle = '#6A4A44'; g.font = `52px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('1683', 96, 35); }) }), x, y - 0.32, z + 0.082)); m.castShadow = false;
-    put(bar(x - 0.42, x + 0.42, 27.2, 27.34, F3 + 0.2, F3 + 0.46)); put(bar(x - 0.42, x + 0.42, 28.15, 28.28, F3 + 0.2, F3 + 0.42)); }
+  { const x = TX + 2.35, y = 24.38, z = F3 + 0.355; put(plate([[-0.4, -0.52], [0.4, -0.52], [0.4, 0.4], [-0.4, 0.4]], 0.14, { bevel: 0.03 }), x, y, z, undefined, -0.4); add(tint(ball(x, y + 0.08, z + 0.1, 0.19, 0.19, 0.19, 4), '#4A4F60')); const m = prop(mesh(new THREE.PlaneGeometry(0.6, 0.2), new THREE.MeshBasicMaterial({ map: canvasTex(192, 64, g => { g.fillStyle = '#E9CB90'; g.fillRect(0, 0, 192, 64); g.fillStyle = '#6A4A44'; g.font = `52px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('1683', 96, 35); }) }), x, y - 0.32, z + 0.082)); m.castShadow = false; }
 
   // the watchman's storey, an octagon behind a parapet
   const oct = (o = 0) => ring8(H4 + o, TX, TZ), OW = 1.05, OS = 31.2, OH = 32.0;
@@ -534,17 +556,28 @@ export function build(scene) {
     for (const s of [-1, 1]) for (const i of [1, 3, 5]) ledge(TX + s * 0.9 - 0.18, TX + s * 0.9 + 0.18, OS + 0.28 + i * 0.27, F4 + 0.18, 'wood');
     put(moulding([[0, 0], [0.08, 0.1], [0.12, 0.3], [0.34, 0.5], [0.36, 0.6], [0, 0.6]], 1.15), TX, OS - 0.72, F4);
     add(tint(bar(TX - 0.5, TX + 0.5, OS + 0.0, OS + 0.18, F4 + 0.3, F4 + 0.48, 0.02), '#B5694A')); const fl = [], r = rng(6); for (let i = 0; i < 16; i++) fl.push({ x: TX - 0.45 + i * 0.06, y: OS + 0.2, z: F4 + 0.39 + (r() - 0.5) * 0.08, s: 0.75 + r() * 0.5, ry: r() * 6 }); scatter(k, join([tuft(2, { blades: 8, height: 0.18, colors: ['#3F8C4A', '#6BB85A'] }), tint(ball(0.02, 0.18, 0, 0.045, 0.04, 0.045, 1), '#EE4B55'), tint(ball(-0.03, 0.13, 0.03, 0.04, 0.035, 0.04, 1), '#FF7D72')]), fl, { prop: true, shadow: false }); }
+  // his rose trellis
+  { const G = [], z = F3 + 0.18, lathW = 1.3; for (const s of [-1, 1]) G.push(cut(0.07, 3.5, 0.07, { bevel: 0.012 }).translate(TX + s * 0.58, 32.65, z - 0.07), tube([[TX + s * 0.58, 34.3, z - 0.07], [TX + s * 0.58, 34.05, F4 + 0.02]], 0.03, { seg: 6 }));
+    for (const y of [31.38, 31.85, 32.35, 32.85, 33.35, 33.82, 34.27]) { G.push(cut(lathW, 0.07, 0.07, { bevel: 0.012 }).translate(TX, y - 0.035, z)); ledge(TX - lathW / 2 + 0.05, TX + lathW / 2 - 0.05, y, z + 0.04, 'wood'); }
+    add(tint(join(G), C.white)); const q = rng(8), iv = [-1, 1].map(s => ivy([[TX + s * 0.6, 31.0, 0], [TX + s * 0.5, 32.2, 0], [TX + s * 0.66, 33.3, 0], [TX + s * 0.45, 34.35, 0]], { seed: 11 + s, per: 16, size: 0.12, spread: 0.13 })), buds = Array.from({ length: 16 }, (_, i) => { const s = i % 2 ? 1 : -1; return tint(ball(TX + s * (0.58 + (q() - 0.5) * 0.24), 31.3 + i * 0.19, 0.05, 0.055, 0.05, 0.045, 1), i % 3 ? '#EE4B55' : '#FF7D72'); });
+    prop(mesh(join([...iv, ...buds]), mat, 0, 0, z - 0.02)).castShadow = false; }
   // the commander's bench of 1683
   put(cut(1.1, 0.12, 0.34, { bevel: 0.035 }), TX - 1.85, Y3 + 0.42, F3 - 0.55); 
   for (const s of [-1, 1]) {
-    const px = TX + s * 1.08, pz = F4 - 0.02; pier(px, 0.4, pz - 0.35, [[33.6, 35.6, pz + 0.22], [35.6, Y4 - 0.35, pz + 0.14]]); pin(px, Y4 - 0.1, pz - 0.1, 2.7, 0.44);
-    const qx = TX + s * 2.05, qz = F4 - 0.75; pier(qx, 0.66, qz - 0.6, [[Y3, 33.6, qz + 0.3]]); pin(qx, 33.55, qz - 0.05, 4.2, 0.6); pin(TX + s * 2.6, 33.4, TZ + 0.6, 4.2, 0.6); pin(TX + s * 2.15, Y4 - 0.2, TZ + 0.5, 2.7, 0.44); pin(TX + s * 1.75, Y4 - 0.2, TZ + 1.7, 2.7, 0.44);
+    const px = TX + s * 1.08, pz = F4 - 0.02; pier(px, 0.4, pz - 0.35, [[33.6, 35.6, pz + 0.22], [35.6, Y4 - 0.35, pz + 0.14]]); pin(px, Y4 - 0.1, pz - 0.1, 2.1, 0.42);
+    const qx = TX + s * 2.05, qz = F4 - 0.75; pier(qx, 0.66, qz - 0.6, [[Y3, 33.6, qz + 0.3]]); pin(qx, 33.55, qz - 0.05, 4.2, 0.6); pin(TX + s * 2.6, 33.4, TZ + 0.6, 4.2, 0.6); pin(TX + s * 2.15, Y4 - 0.2, TZ + 0.5, 2.2, 0.42); pin(TX + s * 1.75, Y4 - 0.2, TZ + 1.7, 2.2, 0.42);
   }
   // blind tracery between the shafts
-  for (const s of [-1, 1]) { put(sweep(opening(TX + s * 0.42, 33.95, 0.72, 1.75, 6), roll(0.06)), 0, 0, F4 - 0.02); put(sweep(foil(TX + s * 0.42, 35.0, 0.27, 3, 0, 5), roll(0.045), { closed: true }), 0, 0, F4 - 0.02); put(bar(TX + s * 0.42 - 0.34, TX + s * 0.42 + 0.34, 34.42, 34.52, F4 - 0.05, F4 + 0.12, 0.025)); put(gablet(0.78), TX + s * 0.42, 35.95, F4 + 0.06, { s: 1 }); }
-  put(bar(TX - 0.09, TX + 0.09, 33.9, 36.0, F4 - 0.05, F4 + 0.13, 0.03));
+  for (const s of [-1, 1]) { put(sweep(opening(TX + s * 0.42, 33.95, 0.72, 1.75, 6), roll(0.06)), 0, 0, F4 - 0.02); put(sweep(foil(TX + s * 0.42, 35.0, 0.27, 3, 0, 5), roll(0.045), { closed: true }), 0, 0, F4 - 0.02); put(bar(TX + s * 0.42 - 0.34, TX + s * 0.42 + 0.34, 34.48, 34.6, F4 - 0.05, F4 + 0.28, 0.025)); put(gablet(0.78), TX + s * 0.42, 35.95, F4 + 0.06, { s: 1 }); }
+  put(bar(TX - 0.09, TX + 0.09, 33.9, 36.0, F4 - 0.05, F4 + 0.13, 0.03)); for (const [x, y, w, z] of [[TX, 34.98, 0.44, 0.13], [TX, 35.29, 0.52, 0.3], [TX, 35.8, 0.6, 0.28], [TX, 36.45, 0.7, 0.28], [TX - 0.6, 35, 0.34, 0.2], [TX + 0.6, 35, 0.34, 0.2]]) { put(tess(cut(w, 0.14, z + 0.12, { bevel: 0.03 }), 0.4), x, y - 0.07, F4 + (z - 0.12) / 2, undefined, -0.5); ledge(x - w / 2 + 0.03, x + w / 2 - 0.03, y, F4 + z); }
+  ledge(TX - 0.72, TX + 0.72, 34.6, F4 + 0.28);
   ledge(TX - 1.2, TX + 1.2, Y4 - 0.02, F4 + 0.28, 'stone', { cp: 4 });
-  { const y = Y4 + 0.78, z = F4 + 0.18; add(tint(join([tube([[TX - 1.08, y, z], [TX, y + 0.015, z + 0.02], [TX + 1.08, y, z]], 0.032, { seg: 7 }), ...[-1, 1].map(s => bar(TX + s * 1.08 - 0.25, TX + s * 1.08 + 0.25, y - 0.05, y + 0.05, F4 - 0.35, F4 + 0.15, 0.015))]), C.iron)); ledge(TX - 1.05, TX + 1.05, y + 0.035, z + 0.02, 'metal'); } // an iron tie between the two shafts
+  { const y = Y4 + 0.78, z = F4 + 0.18; add(tint(join([tube([[TX - 1.08, y, z], [TX, y + 0.015, z + 0.02], [TX + 1.08, y, z]], 0.032, { seg: 7 }), ...[-1, 1].map(s => bar(TX + s * 1.08 - 0.25, TX + s * 1.08 + 0.25, y - 0.05, y + 0.05, F4 - 0.35, F4 + 0.15, 0.015))]), C.iron)); ledge(TX - 1.05, TX + 1.05, y + 0.035, z + 0.02, 'metal'); } put(tess(cut(1.6, 0.2, 0.5, { bevel: 0.04 }), 0.4), 9, 37.52, F4 + 0.03, undefined, -0.4); ledge(8.24, 9.76, 37.62, F4 + 0.28); // an iron tie between the two shafts
+
+  // more ties above it, stepping back to the first ring
+  { const G = []; for (const s of [-1, 1]) G.push(tube([[TX + s * 0.72, 38.0, F4 + 0.16], [TX + s * 0.72, 39.4, F4 + 0.16], [TX + s * 0.66, 40.0, F4 - 0.54], [TX + s * 0.6, 40.02, spireZ(40) + 0.05]], 0.026, { seg: 6 }));
+    for (const [w, y, z, o = 0] of [[0.82, 38.46, 0.2], [0.82, 38.9, 0.2], [0.82, 39.35, 0.18], [0.72, 39.75, -0.08], [0.62, 40.02, -0.2], [0.17, 40.03, -0.95, -0.52]]) { G.push(tube([[TX + o - w, y - 0.03, F4 + z], [TX + o + w, y - 0.03, F4 + z]], 0.03, { seg: 7 })); ledge(TX + o - w + 0.02, TX + o + w - 0.02, y, F4 + z + 0.03, 'metal'); }
+    prop(mesh(tint(join(G), C.iron), mat)); }
 
   // =========================================================
   // THE SPIRE
@@ -553,12 +586,15 @@ export function build(scene) {
     put(turned(pr, 8, 0.5).rotateY(PI / 8), TX, 0, TZ, undefined, 0.16);
     for (let i = 0; i < 8; i++) { const a = PI / 8 + i * PI / 4; put(tube(Array.from({ length: 9 }, (_, j) => { const y = lerp(Y4, SY1, j / 8), q = apo(y) / cos(PI / 8) - 0.02; return [q * sin(a), y, q * cos(a)]; }), t => 0.1 - 0.035 * t, { seg: 7, rings: 24 }), TX, 0, TZ); } }
   RINGS.forEach((y, i) => { const a = apo(y), w = a * 0.828; put(belt(ring8(a, TX, TZ), y - 0.2, COURSE.map(([o, h]) => [o * 1.05, h * 0.9])));
-    for (let j = -2; j <= 2; j++) { const b = j * PI / 4, q = apo(y + 0.2) + 0.03; if (w > 0.35) put(gablet(+w.toFixed(2), i > 0), TX + q * sin(b), y + 0.03, TZ + q * cos(b), { ry: b }); }
-    const y2 = RINGS[i + 1] ?? SY1, h = y2 - y; if (i < 6) for (let j = -1; j <= 1; j++) { const b = j * PI / 4, m = y + h * 0.44, q = apo(m) - 0.03; put(sweep(opening(0, 0, w * 0.42, h * 0.3, 4), roll(0.035)), TX + q * sin(b), m, TZ + q * cos(b), { ry: b }); } });
+    for (let j = -2; j <= 2; j++) { const b = j * PI / 4, q = apo(y + 0.2) + 0.03; if (w > 0.35 && !isFresh(y)) put(gablet(+w.toFixed(2), i > 0), TX + q * sin(b), y + 0.03, TZ + q * cos(b), { ry: b }); }
+    const y2 = RINGS[i + 1] ?? SY1, h = y2 - y; if (isFresh(y)) for (let j = -1; j <= 1; j++) for (let q = 0; q < 2; q++) { const b = j * PI / 4, m = y + 0.3 + q * h * 0.47, g = sweep(opening(0, 0, w * 0.4, h * 0.36 - w * 0.4, 5), [[-0.03, -0.03], [-0.02, 0.012], [0.02, 0.012], [0.03, -0.03]]), lean = Math.atan((apo(m) - apo(m + 1))); const q2 = apo(m) - (j ? 0.075 : 0.045); put(g, TX + q2 * sin(b), m, TZ + q2 * cos(b), { ry: b, rx: -lean }); }
+    else if (i < 6) for (let j = -1; j <= 1; j++) { const b = j * PI / 4, m = y + h * 0.44, q = apo(m) - 0.03; put(sweep(opening(0, 0, w * 0.42, h * 0.3, 4), roll(0.035)), TX + q * sin(b), m, TZ + q * cos(b), { ry: b }); } });
   // crockets climb every rib; authored holds on the four you can see
   const spireBuds = [];
-  for (let i = 0; i < 8; i++) { const a = PI / 8 + i * PI / 4, front = cos(a) > 0; for (const y of RINGS.flatMap((q, j) => { const h = (RINGS[j + 1] ?? SY1) - q; return h < 1.2 ? [q + h * 0.45] : [0.21, 0.52, 0.83].map(u => q + u * h); })) {
+  for (let i = 0; i < 8; i++) { const a = PI / 8 + i * PI / 4, front = cos(a) > 0; for (const y of RINGS.flatMap((q, j) => { if (isFresh(q)) return []; const h = (RINGS[j + 1] ?? SY1) - q; return h < 1.2 ? [q + h * 0.45] : [0.21, 0.52, 0.83].map(u => q + u * h); })) {
     const q = apo(y) / cos(PI / 8) + 0.02, x = TX + q * sin(a), z = TZ + q * cos(a), s = 1.1 - 0.35 * (y - 39) / 14; bud(x, y - 0.08, z, s, { ry: a - PI / 2 }); if (front) { spireBuds.push([x, y, z]); k.hold(x + 0.14 * s * sin(a) - 0.05, y + 0.12 * s, x + 0.14 * s * sin(a) + 0.05, y + 0.12 * s, z + 0.16 * s * cos(a), 'stone'); } } }
+  const boss = (x, y, w = 0.36, mark) => { const z = spireZ(y) - 0.06 - 0.6 * max(0, abs(x - TX) - 0.414 * apo(y)); put(tess(cut(w, 0.2, 0.3, { bevel: 0.04 }), 0.4), x, y - 0.1, z, undefined, -0.6); if (mark) add(tint(cut(w - 0.12, 0.08, 0.05, { bevel: 0.01 }), C.red), x, y - 0.1, z + 0.16); ledge(x - w / 2 + 0.03, x + w / 2 - 0.03, y, z + 0.14); }; // a block left standing for a crocket still to be cut
+  boss(TX, 41.18, 0.44); boss(TX, 48.15); boss(9.32, 40.88, 0.36, true); boss(8.65, 42.05); boss(8.63, 47.43, 0.36, true); boss(9.52, 48.66); boss(8.95, 49.12); boss(8.42, 48.6); for (const x of [8.6, 9.4]) boss(x, 49.7); ledge(TX - 0.9, TX + 0.9, RINGS[1] - 0.02, spireZ(RINGS[1]) + 0.17);
   ledge(TX - 0.45, TX + 0.45, RINGS[4] - 0.02, spireZ(RINGS[4]) + 0.17, 'stone', { cp: 5 });
   // gilded collar, the cross-flower, the ball, the double eagle and the cross
   add(tint(belt(ring8(0.34, TX, TZ), SY1 - 0.25, [[0, 0], [0.1, 0.03], [0.12, 0.12], [0.1, 0.2], [0, 0.24]]), C.gilt));
@@ -626,7 +662,7 @@ export function build(scene) {
   // =========================================================
   // LIFE
   // =========================================================
-  const anim = []; // fn(t, dt, rig, gust)
+  const anim = [() => { bellBack.visible = false; }]; // fn(t, dt, rig, gust)
   const group = (x, y, z, ry = 0, s = 1, parent = root) => { const g = prop(new THREE.Group()); g.position.set(x, y, z); g.rotation.y = ry; g.scale.setScalar(s); parent.add(g); return g; };
   const near = (rig, x, y, d) => rig && hypot(rig.pos.x - x, rig.pos.y - y) < d;
   { // a fiaker waiting for a fare: two horses, a coachman in his bowler
@@ -649,7 +685,7 @@ export function build(scene) {
     const px = TX - 1.55, py = 32.2, cloth = new THREE.PlaneGeometry(1.25, 0.8, 12, 5).translate(-0.625, 0, 0), flagM = prop(mesh(cloth, toon(C.red, { side: THREE.DoubleSide }), px, py + 1.25, F4 + 0.35)); flagM.castShadow = false; add(tint(tube([[px + 0.12, py - 0.8, F4 - 0.1], [px, py + 1.75, F4 + 0.35]], 0.03, { seg: 7 }), C.wood)); add(tint(ball(px, py + 1.8, F4 + 0.36, 0.06), C.gilt)); const fp = cloth.attributes.position, fx = fp.array.slice();
     anim.push((t, dt, rig, gust) => { if (rig && abs(rig.pos.y - py) > 16) return; for (let i = 0; i < fp.count; i++) { const u = -fx[i * 3], w = u / 1.25; fp.setXYZ(i, -u * (0.92 + 0.08 * gust), fx[i * 3 + 1] - 0.22 * w * w * (1 - gust), 0.13 * w * sin(u * 5.2 - t * (5 + 0.4 * w)) * (0.7 + 0.5 * gust)); } fp.needsUpdate = true; cloth.computeVertexNormals(); const c = rig && rig.pos.y > 25 && rig.pos.y < 37; g.rotation.y += ((c ? clamp((rig.pos.x - x) * 0.5, -0.7, 0.7) : 0.5 * sin(t * 0.25)) - g.rotation.y) * min(1, dt * 2); glass.rotation.x = c ? clamp((31.5 - rig.pos.y) * 0.18, -0.3, 0.7) : 0.05; lamp.rotation.z = 0.06 * sin(t * 1.6) + 0.2 * gust * sin(t * 3); }); }
   // kestrels: one hangs in the wind beside the spire, one sits on a pinnacle until you are close
-  const falcons = [0, 1].map(i => { const g = group(0, 0, 0, 0, 1.25); g.rotation.order = 'YXZ'; prop(mesh(birdGeo('#C9764A'), mat, 0, 0, 0, g)); const w = [-1, 1].map(s => { const p = group(s * 0.04, 0.02, 0.04, s < 0 ? PI : 0, 1, g), wg = wingGeo('#A95B3A'); if (s < 0) wg.scale(1, 1, -1).index.array.reverse(); prop(mesh(wg, mat, 0, 0, 0, p)); return p; }); return { g, w, i, up: 0, a: 0 }; }), perch = [TX + 1.08, Y4 + 2.92, F4 - 0.12];
+  const falcons = [0, 1].map(i => { const g = group(0, 0, 0, 0, 1.25); g.rotation.order = 'YXZ'; prop(mesh(birdGeo('#C9764A'), mat, 0, 0, 0, g)); const w = [-1, 1].map(s => { const p = group(s * 0.04, 0.02, 0.04, s < 0 ? PI : 0, 1, g), wg = wingGeo('#A95B3A'); if (s < 0) wg.scale(1, 1, -1).index.array.reverse(); prop(mesh(wg, mat, 0, 0, 0, p)); return p; }); return { g, w, i, up: 0, a: 0 }; }), perch = [TX + 1.08, Y4 + 2.28, F4 - 0.12];
   anim.push((t, dt, rig, gust) => { const y = rig ? rig.pos.y : 30; for (const f of falcons) { let hover = 0;
     if (f.i === 0) { const c = t * 0.23, p = (t % 23) < 9; hover = p ? 1 : 0; f.a += dt * (p ? 0.02 : 0.42); const Y = max(20, min(y + 3.2, 50)); f.up += (Y - f.up) * min(1, dt * 0.6); f.g.position.set(TX + 6.2 * cos(f.a), f.up + 0.5 * sin(c * 5), TZ - 0.5 + 4.2 * sin(f.a)); f.g.rotation.set(p ? -0.35 : 0, -f.a + (p ? 0.4 : 0), p ? 0 : 0.45); }
     else { if (f.fly === undefined && near(rig, perch[0], perch[1], 2.3)) { f.fly = 0; tweet(0.05); } if (f.fly !== undefined && (f.fly += dt) > 14 && !near(rig, perch[0], perch[1], 5)) f.fly = undefined; const q = f.fly; if (q === undefined) { f.g.position.set(...perch); f.g.rotation.set(-1.05, 0.5 + 0.5 * sin(floor(t / 2.4) * 9.1), 0); } else { f.g.position.set(perch[0] + 1.6 * q, perch[1] + 1.2 * sin(min(q, 3)) + 0.4 * q, perch[2] - 0.7 * q); f.g.rotation.set(0, 1.9, -0.2); } }
@@ -704,14 +740,14 @@ export function build(scene) {
     depthRange: [-7, 5], camFar: 760,
     fog: new THREE.Fog(C.haze, 55, 330),
     lights: { ambient: ['#C3CDFA', 1.35], sun: ['#FFDDA0', 2.75] },
-    sunOffset: [-11, 8, 12], ink: '#241B2E',
+    sunOffset: [-11, 8, 12], ink: '#33253A',
     checkpoints: [
       { name: 'STEPHANSPLATZ', y: 0, grips: [null, null, [0.9, 0], [0.45, 0]] },
       { name: 'GUTTER WALK', y: EAVE, grips: [[2.75, EAVE + 0.885], [3.45, EAVE + 0.885], [3.35, EAVE], [2.85, EAVE]] },
       { name: 'SOUTH TOWER', y: Y2, grips: [[TX - 1.65, 23.7], [TX - 0.95, 23.7], [TX - 1.05, Y2], [TX - 1.55, Y2]] },
       { name: 'WATCHMAN', y: Y3, grips: [[TX - 0.35, Y3 + 0.885], [TX + 0.35, Y3 + 0.885], [TX + 0.25, Y3], [TX - 0.25, Y3]] },
       { name: 'PINNACLES', y: Y4, grips: [[TX - 0.35, RINGS[0]], [TX + 0.35, RINGS[0]], [TX + 0.25, Y4], [TX - 0.25, Y4]] },
-      { name: 'HIGH SPIRE', y: RINGS[4], grips: [[TX - 0.3, RINGS[4] + 1.05], [TX + 0.3, RINGS[4] + 1.05], [TX + 0.2, RINGS[4]], [TX - 0.2, RINGS[4]]] },
+      { name: 'HIGH SPIRE', y: RINGS[4], grips: [[TX - 0.1, RINGS[4] + 1.35], [TX + 0.1, RINGS[4] + 1.35], [TX + 0.2, RINGS[4]], [TX - 0.2, RINGS[4]]] },
     ],
     title: { grips: [[TX - 4, Y2 - 0.02], [TX - 3.5, Y2 - 0.02], [TX - 3.6, 20.98], null] },
     sections: [
