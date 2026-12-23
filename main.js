@@ -181,9 +181,9 @@ function loadLevel(key) {
     ambient.color.set(L.ambient?.[0] ?? '#ffffff'); ambient.intensity = L.ambient?.[1] ?? 1.25;
     sun.color.set(L.sun?.[0] ?? '#ffffff'); sun.intensity = L.sun?.[1] ?? 2.6;
     buildMeter();
+    S.cp = 0; // the last level may have had more checkpoints
     respawn(true);
-    delete pending[key];
-  })());
+  })().finally(() => delete pending[key]));
 }
 
 function respawn(quiet) {
