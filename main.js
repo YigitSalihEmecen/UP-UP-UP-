@@ -655,13 +655,13 @@ $('#again').onclick = () => start();
 $('#menu').onclick = () => leave();
 
 // ---------- multiplayer ----------
-let link = null;
+let link = null, attempt = 0; // a newer attempt, or leaving, makes a room still on its way unwanted
 const snaps = [];
 let clockOff = null, lastSnapAt = 0, lastSent = 0;
 
 function lobbyUpdate() {
   S.owner = LIMBS.map((_, i) => S.players[i % S.players.length]);
-  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, names: S.names, level: S.pick });
+  link?.broadcast({ t: 'lobby', players: S.players, owner: S.owner, names: S.names, level: S.pick, on: S.mode !== 'title' });
   renderLobby();
 }
 function renderLobby() {
@@ -669,27 +669,30 @@ function renderLobby() {
     LIMBS.map((l, i) => S.owner[i] === p ? `<i style="--c:${l.color}" title="${l.name}"></i>` : '').join('')}</small></li>`).join('');
   $('#start').style.display = S.role === 'host' ? '' : 'none';
   $('#join').style.display = S.role === 'client' && !link && !S.joining ? '' : 'none';
-  $('#linkRow').style.display = S.role === 'host' ? '' : 'none';
+  for (const id of ['#linkRow', '#codeRow']) $(id).style.display = S.role === 'host' ? '' : 'none';
   $('#lobbyTitle').textContent = `PLAY WITH FRIENDS · ${LEVELS[S.pick]?.name ?? ''}`;
 }
 
-$('#friends').onclick = async () => {
+$('#friends').onclick = () => {
   if (!net.available()) return sticker('ONLINE PLAY IS ON PATCH.GG', '#FFFFFF', true);
   initAudio().catch(() => {});
+  openRoom();
+};
+async function openRoom(code) {
   setMode('lobby');
   $('#lobbyMsg').textContent = 'OPENING ROOM…';
   S.role = 'host'; S.me = 'host'; S.players = ['host']; S.names = { host: myName() };
   document.body.dataset.net = '1';
   lobbyUpdate();
+  const go = ++attempt;
   try {
-    link = await net.host({
+    const l = await net.host({
+      code,
       name: myName() || undefined,
       onJoin: id => {
         S.players.push(id);
         play('click', { vol: 0.5, rate: 1.2 });
-        link.send(id, { t: 'welcome', id });
         lobbyUpdate();
-        if (S.mode === 'play' || S.mode === 'win') link.send(id, { t: 'start', level: S.levelKey });
       },
       onLeave: id => {
         sticker(`${playerName(id)} LEFT`, '#FF4D6D');
@@ -704,19 +707,26 @@ $('#friends').onclick = async () => {
         S.names[id] = cleanName(m.name);
         if (first) sticker(`${playerName(id)} JOINED`, '#B8F28C');
         lobbyUpdate();
+        if (S.mode !== 'title' && 'at' in m && m.at !== S.levelKey) link.send(id, { t: 'start', level: S.levelKey });
       },
+      onClose: why => leave(why === 'joined_again' ? 'YOUR ROOM IS OPEN IN ANOTHER TAB' : 'THE ROOM HAS CLOSED'),
     });
-    S.players[0] = S.me = link.id;
+    if (go !== attempt) return l.close();
+    link = l;
+    S.players = [S.me = link.id];
     if (!myName()) nick.value = cleanName(link.name);
     S.names = { [link.id]: myName() };
     $('#code').textContent = link.code;
     sessionStorage.setItem('hosted', link.code);
     $('#lobbyMsg').textContent = 'INVITE UP TO 3 FRIENDS · START WHEN EVERYONE IS IN';
+    link.begin();
     lobbyUpdate();
   } catch (err) {
+    if (go !== attempt) return;
+    if (code) { sessionStorage.removeItem('hosted'); return leave(); }
     $('#lobbyMsg').textContent = 'COULD NOT OPEN ROOM: ' + err.message;
   }
-};
+}
 $('#invite').onclick = async e => {
   e.currentTarget.blur();
   const r = await link?.invite().catch(() => null);
@@ -728,7 +738,10 @@ $('#leave').onclick = () => leave();
 function leave(msg) {
   const l = link;
   link = null;
+  attempt++;
   l?.close();
+  awaySince = 0;
+  synced = false;
   S.role = 'solo'; S.players = []; S.names = {}; S.won = false; S.dragging = false;
   for (const q of rig.limbs) q.local = false;
   delete document.body.dataset.net;
@@ -752,38 +765,65 @@ function joinRoom(room) {
   nick.focus();
   nick.select();
 }
+const JOIN_ERRORS = {
+  room_full: 'THE ROOM IS FULL',
+  room_not_found: 'NO OPEN ROOM HERE · CHECK THE CODE OR ASK FOR A NEW LINK',
+  bad_code: 'THERE IS NO ROOM WITH THIS CODE',
+  room_needs_update: 'THE GAME WAS UPDATED · RELOAD THE PAGE, AND ASK YOUR FRIEND TO RELOAD TOO',
+  same_player: 'THIS IS YOUR OWN ROOM · TO PLAY AS TWO, USE ANOTHER ACCOUNT OR A PRIVATE WINDOW',
+};
+$('#codeRow').onsubmit = e => {
+  e.preventDefault();
+  const code = $('#codeIn').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 6) return void ($('#lobbyMsg').textContent = 'A ROOM CODE HAS 6 LETTERS AND NUMBERS');
+  if (code === link?.code) return void ($('#lobbyMsg').textContent = JOIN_ERRORS.same_player);
+  const l = link;
+  link = null;
+  l?.close();
+  sessionStorage.removeItem('hosted');
+  joinRoom(code);
+  connect(code);
+};
 async function connect(room) {
   initAudio().catch(() => {});
   S.joining = true;
   renderLobby();
   $('#lobbyMsg').textContent = 'JOINING YOUR FRIENDS…';
-  setTimeout(() => { if (S.role === 'client' && !S.players.length) leave('COULD NOT REACH THE ROOM'); }, 10000);
+  S.players = [];
+  const go = ++attempt;
   try {
-    link = await net.join(room, {
+    const l = await net.join(room, {
       name: myName() || undefined,
+      hello: () => { snaps.length = 0; return { t: 'name', name: myName(), at: synced ? S.levelKey : null }; },
       onMsg: m => {
         if (m.t === 's') return onSnap(m);
         if (m.t === 'ev') return synced && react(m.e);
-        if (m.t === 'welcome') S.me = m.id;
+        if (m.t === 'bye') return leave('HOST LEFT');
         if (m.t === 'lobby') {
           Object.assign(S, { players: m.players, owner: m.owner, names: m.names ?? {} });
-          if (S.mode !== 'play') pickLevel(m.level);
+          if (S.mode !== 'title' && !m.on) { synced = false; snaps.length = 0; setMode('lobby'); transition(showTitle); } // the host is back in the lobby
+          if (S.mode === 'title') pickLevel(m.level);
           renderLobby();
           $('#lobbyMsg').textContent = `WAITING FOR ${playerName(S.players[0])} TO START`;
         }
         if (m.t === 'start') clientStart(m.level);
       },
-      onClose: () => link && leave('HOST LEFT'),
+      onClose: why => leave(why === 'joined_again' ? 'YOU JOINED IN ANOTHER TAB' : 'THE ROOM HAS CLOSED'),
     });
-    if (S.role !== 'client') { link.close(); link = null; return; }
-    if (!myName()) nick.value = cleanName(link.name);
-    link.send({ t: 'name', name: myName() });
+    if (go !== attempt) return l.close();
+    link = l;
+    S.me = link.id;
+    if (!myName()) { nick.value = cleanName(link.name); link.send({ t: 'name', name: myName() }); }
+    renderLobby();
+    setTimeout(() => { if (go === attempt && !S.players.length) $('#lobbyMsg').textContent = "THE HOST IS AWAY · YOU'LL GET IN AS SOON AS THEY'RE BACK"; }, 3000);
   } catch (err) {
+    if (go !== attempt) return;
     S.joining = false;
     renderLobby();
-    $('#lobbyMsg').textContent = 'COULD NOT JOIN: ' + (err.code === 'room_full' ? 'THE ROOM IS FULL' : err.code === 'room_not_found' ? 'THE ROOM HAS CLOSED' : err.message);
+    $('#lobbyMsg').textContent = JOIN_ERRORS[err.code] ?? 'COULD NOT JOIN: ' + err.message;
   }
 }
+let awaySince = 0;
 let synced = false; // a client in the host's level; until it has loaded, the host's news is about holds it doesn't have
 function clientStart(key) {
   synced = false;
@@ -796,6 +836,7 @@ function clientStart(key) {
     snaps.length = 0;
     S.won = false;
     setMode('play');
+    lastSnapAt = performance.now();
     synced = true;
   });
 }
@@ -845,7 +886,10 @@ function clientFrame(dt, now) {
     if (pv.length() > q.p.max * 0.98) pv.setLength(q.p.max * 0.98);
     q.end.lerp(pv.add(r), Math.min(1, dt * 22));
   }
-  if (now - lastSnapAt > 6000 && snaps.length) leave('HOST LEFT');
+  const quiet = now - lastSnapAt > 3000;
+  if (quiet && !awaySince) { awaySince = now; sticker('WAITING FOR THE HOST…', '#FFE14D', true); }
+  if (!quiet) awaySince = 0;
+  if (awaySince && now - awaySince > 60000) leave('HOST LEFT');
 }
 
 // ---------- loop ----------
@@ -1019,7 +1063,7 @@ $('#boot').classList.add('done');
 setTimeout(() => $('#boot').remove(), 900);
 setTimeout(() => Object.values(LEVELS).forEach(L => L.load()), 1500);
 const room = await net.launchRoom().catch(() => null);
-if (room && room !== sessionStorage.getItem('hosted')) joinRoom(room);
+if (room) room === sessionStorage.getItem('hosted') ? openRoom(room) : joinRoom(room);
 // hidden tabs get no rAF, but the host simulates for everyone: a worker clock keeps it going
 const bg = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 50)'])));
 bg.onmessage = () => { if (document.hidden && S.role === 'host' && S.mode === 'play') tick(); };
