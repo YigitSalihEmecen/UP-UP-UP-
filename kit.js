@@ -186,7 +186,7 @@ export function makeKit(scene, { sky }) {
 
   // holds: any straight segment a→b at depth z. Movers carry holds + meshes around a pivot.
   kit.hold = (ax, ay, bx, by, z, mat, o = {}) => {
-    const h = { id: holds.length, ax, ay, bx, by, z, mat, kind: o.kind ?? 'normal', cp: o.cp ?? -1, mover: o.mover ?? null, alive: true, timer: -1, small: Math.hypot(bx - ax, by - ay) < 0.3 };
+    const h = { id: holds.length, ax, ay, bx, by, z, mat, kind: o.kind ?? 'normal', cp: o.cp ?? -1, mover: o.mover ?? null, back: o.back ?? 0, alive: true, timer: -1, small: Math.hypot(bx - ax, by - ay) < 0.3 };
     holds.push(h);
     return h;
   };
@@ -236,9 +236,16 @@ export function makeKit(scene, { sky }) {
   kit.onEvent.touch = e => { holds[e.id].timer = 1.4; };
   kit.onEvent.crumble = e => {
     const h = holds[e.id];
-    h.alive = false; h.timer = -1;
+    h.alive = false; h.timer = -1; h.gone = kit.time;
     if (h.mesh) debris.push({ mesh: h.mesh, vy: 0.5, vr: (Math.random() - 0.5) * 6 });
     play('crumble', { vol: 0.9 });
+  };
+  // a rotten hold given `back` seconds is there again after that long, so losing it never leaves the climber stuck
+  kit.onEvent.regrow = e => {
+    const h = holds[e.id], i = debris.findIndex(d => d.mesh === h.mesh);
+    if (i >= 0) debris.splice(i, 1);
+    h.alive = true; h.mesh.visible = true;
+    h.mesh.position.copy(h.home); h.mesh.rotation.copy(h.homeRot);
   };
   kit.anim = fn => anims.push(fn);
 
@@ -252,6 +259,7 @@ export function makeKit(scene, { sky }) {
     kit.applyTime(kit.time + dt);
     for (const f of kit.tickers) f(dt, host, rig);
     for (const h of loose) if (h.timer > 0 && h.alive) { h.timer -= dt; if (h.timer <= 0 && host) kit.emit({ type: 'crumble', id: h.id }); }
+    if (host) for (const h of loose) if (!h.alive && h.back && kit.time > h.gone + h.back) kit.emit({ type: 'regrow', id: h.id });
   };
   // visuals, every peer, every frame
   kit.animate = (dt, rig) => {

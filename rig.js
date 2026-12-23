@@ -299,7 +299,7 @@ export class Climber {
         const dist = d.length();
         let err = 0;
         if (dist > L) err = dist - L;
-        else if (dist < 0.12) err = dist - 0.12;
+        else if (l.arm && dist < 0.12) err = dist - 0.12;
         if (!err) continue;
         d.divideScalar(dist || 1);
         off.subVectors(r, this.pos);
