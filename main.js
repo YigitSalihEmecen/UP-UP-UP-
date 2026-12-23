@@ -13,6 +13,7 @@ const LEVELS = {
   empire: { name: 'EMPIRE STATE', color: '#F2B33D', load: () => import('./levels/empire.js') },
   eiffel: { name: 'EIFFEL', color: '#B5774E', load: () => import('./levels/eiffel.js') },
   pisa: { name: 'PISA', color: '#E9CF8E', load: () => import('./levels/pisa.js') },
+  stephansdom: { name: 'STEPHANSDOM', color: '#5FA36A', load: () => import('./levels/stephansdom.js') },
   lighthouse: { name: 'LIGHTHOUSE', color: '#3E5A78', load: () => import('./levels/lighthouse.js') },
 };
 const savedPick = (() => { try { return localStorage.getItem('level'); } catch { return null; } })();
